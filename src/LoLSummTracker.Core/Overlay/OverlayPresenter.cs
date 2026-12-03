@@ -10,7 +10,7 @@ public enum CellState
     Unsupported,
 }
 
-public sealed record CellView(string Token, string TimeText, CellState State)
+public sealed record CellView(string? SpellKey, string TimeText, CellState State)
 {
     public bool IsRunning => State == CellState.Running;
 }
@@ -37,7 +37,8 @@ public static class OverlayPresenter
         IReadOnlyList<PlayerState> enemies,
         CooldownEngine engine,
         double gameTime,
-        MatchStatus status)
+        MatchStatus status,
+        bool showUpTimes = false)
     {
         if (status != MatchStatus.InMatch || enemies.Count == 0)
         {
@@ -48,36 +49,38 @@ public static class OverlayPresenter
             .Select(enemy => new EnemyRowView(
                 enemy.Key,
                 enemy.ChampionName,
-                BuildCell(enemy, SpellSlot.One, engine, gameTime),
-                BuildCell(enemy, SpellSlot.Two, engine, gameTime),
+                BuildCell(enemy, SpellSlot.One, engine, gameTime, showUpTimes),
+                BuildCell(enemy, SpellSlot.Two, engine, gameTime, showUpTimes),
                 engine.IsRuneHasteMarked(enemy.Key)))
             .ToList();
 
         return new OverlayView(rows, true, !engine.IsRuneCheckComplete);
     }
 
-    private static CellView BuildCell(PlayerState enemy, SpellSlot slot, CooldownEngine engine, double gameTime)
+    private static CellView BuildCell(
+        PlayerState enemy,
+        SpellSlot slot,
+        CooldownEngine engine,
+        double gameTime,
+        bool showUpTimes)
     {
         var spellKey = enemy.SpellId(slot);
-        var token = SummonerSpells.Token(spellKey);
 
         if (engine.TryGetRunning(enemy.Key, slot, out var usage) && !usage.IsExpired(gameTime))
         {
-            return new CellView(
-                token?.ToUpperInvariant() ?? "?",
-                FormatRemaining(usage.RemainingSeconds(gameTime)),
-                CellState.Running);
+            var seconds = showUpTimes ? usage.UpAtGameTime : usage.RemainingSeconds(gameTime);
+            return new CellView(spellKey, FormatClock(seconds), CellState.Running);
         }
 
-        if (token is null)
+        if (!BaseCooldownTable.TryGet(spellKey, out _))
         {
-            return new CellView("?", string.Empty, CellState.Unsupported);
+            return new CellView(null, string.Empty, CellState.Unsupported);
         }
 
-        return new CellView(token.ToUpperInvariant(), string.Empty, CellState.Idle);
+        return new CellView(spellKey, string.Empty, CellState.Idle);
     }
 
-    public static string FormatRemaining(double seconds)
+    public static string FormatClock(double seconds)
     {
         var total = (int)Math.Ceiling(Math.Max(0, seconds));
         return $"{total / 60}:{total % 60:00}";

@@ -38,10 +38,11 @@ rune-check phase, so you can mark a row and see the shortened timer without a re
 | --- | --- |
 | Start a cooldown | Left-click the spell cell for that enemy and spell |
 | Cancel a cooldown | Click the same cell again after the cancel debounce (default 1000 ms) |
+| Switch time display | Click the clock in the overlay header; the choice persists across launches |
 | Mark rune haste | Left-click the Cosmic Insight icon at the end of the enemy's row during the rune check |
 | Correct a rune mark | Click the icon again while the rune check is still open |
-| Finish the rune check | Click **DONE** in the overlay header; marks freeze for the match |
-| Reopen the rune check | Tray icon → **Rune check…** |
+| Finish the rune check | Click **DONE** in the overlay header; marks freeze and the overlay narrows |
+| Reopen the rune check | Tray icon → **Rune check…**; the overlay widens back |
 | Change settings | Tray icon → **Settings…** (debounce) |
 | Inspect what the game reported | Tray icon → **Match data…** |
 | Move the overlay | Drag the `≡` grip; the position persists |
@@ -52,6 +53,14 @@ rune-check phase, so you can mark a row and see the shortened timer without a re
 > chat (even for text copied from Notepad), and synthetic keystrokes are accepted by Windows but
 > ignored by the game. The clipboard line and its capability were deleted rather than left
 > half-working. Details are in `openspec/changes/enemy-summoner-tracker-overlay/design.md`.
+
+Spell slots show the game's summoner spell icons. An idle slot is full-color with no time; a running
+cooldown dims the icon and shows the time in a dark strip. Unsupported spells show `?`. If an icon
+cannot be downloaded, the slot shows a neutral placeholder and tracking continues.
+
+The clock in the overlay header switches every running cell between **remaining time** and
+**up time** — the absolute game-clock moment when the spell becomes available. The choice is saved
+in `%APPDATA%\LoLSummTracker\settings.json` and survives matches and restarts.
 
 The game reports some spells under variant internal names (for example the upgraded Teleport and the
 Smite upgrades). These are normalised onto the canonical spell, so they track like any other.
@@ -77,7 +86,8 @@ their minor runes — and no endpoint returns a computed summoner spell cooldown
 therefore never guessed. Every supported match starts a short **rune check** phase: press Tab,
 compare each enemy's summoner spell cooldown with the base value, click the Cosmic Insight icon for
 enemies whose cooldown is shorter, then click **DONE**. Completing the check freezes the marks for the
-match; use Tray → **Rune check…** if you need to reopen it.
+match and removes the rune-check column, so the overlay narrows to fit what remains. Use
+Tray → **Rune check…** to reopen it; the controls return and the overlay widens back.
 
 A forgotten mark, or pressing **DONE** too early, leaves that enemy on the base cooldown, so the
 timer runs *late* by up to ~46 s on Flash. That is deliberate: a confirmed value beats a guess.
@@ -128,11 +138,11 @@ anchored on Riot's published root certificate (`riotgames.pem`, embedded from
 `https://static.developer.riotgames.com/docs/lol/riotgames.pem`), because the game serves a leaf that
 Windows does not trust by default.
 
-The one outbound request is to Riot's official Data Dragon for champion portraits
-(`champion.json` plus `img/champion/<key>.png`). Portraits are cached under
-`%APPDATA%\LoLSummTracker\images` and are never fetched twice for the same patch. If the download
-fails, the overlay shows a lettered placeholder and keeps working offline. There are no accounts, no
-Riot API keys and no telemetry.
+The one outbound request is to Riot's official Data Dragon for champion portraits and summoner spell
+icons (`champion.json`, `img/champion/<key>.png`, and `img/spell/<key>.png`). Images are cached under
+`%APPDATA%\LoLSummTracker\images` and are never fetched twice for the same patch. If a download
+fails, the overlay shows a placeholder and keeps working offline. There are no accounts, no Riot API
+keys and no telemetry.
 
 ## What this deliberately does not do
 

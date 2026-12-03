@@ -131,4 +131,7 @@ public static class DataDragonUrls
 
     public static string ChampionSquare(string version, string imageKey) =>
         $"{Base}/cdn/{version}/img/champion/{imageKey}.png";
+
+    public static string SpellIcon(string version, string spellKey) =>
+        $"{Base}/cdn/{version}/img/spell/{spellKey}.png";
 }

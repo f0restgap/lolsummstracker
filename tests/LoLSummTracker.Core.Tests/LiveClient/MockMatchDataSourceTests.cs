@@ -29,8 +29,6 @@ public sealed class MockMatchDataSourceTests
         {
             Assert.True(BaseCooldownTable.TryGet(enemy.SpellOneId, out _), $"{enemy.ChampionName} slot one");
             Assert.True(BaseCooldownTable.TryGet(enemy.SpellTwoId, out _), $"{enemy.ChampionName} slot two");
-            Assert.NotNull(SummonerSpells.Token(enemy.SpellOneId));
-            Assert.NotNull(SummonerSpells.Token(enemy.SpellTwoId));
         }
     }
 

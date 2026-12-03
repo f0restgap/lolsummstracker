@@ -40,6 +40,8 @@ public sealed class AppController : IDisposable
 
     public IReadOnlyList<PlayerState> Enemies => _enemies;
 
+    public bool ShowUpTimes => Settings.ShowUpTimes;
+
     public event EventHandler? StateChanged;
 
     public event EventHandler<string>? Notice;
@@ -96,6 +98,14 @@ public sealed class AppController : IDisposable
         }
 
         Engine.ReopenRuneCheck();
+        RaiseStateChanged();
+    }
+
+    public void ToggleTimeDisplay()
+    {
+        Settings.ShowUpTimes = !Settings.ShowUpTimes;
+        Settings = Settings.Normalize();
+        _store.Save(Settings);
         RaiseStateChanged();
     }
 

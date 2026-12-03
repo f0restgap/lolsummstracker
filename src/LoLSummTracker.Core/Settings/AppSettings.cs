@@ -12,6 +12,8 @@ public sealed class AppSettings
 
     public int CancelDebounceMs { get; set; } = DefaultCancelDebounceMs;
 
+    public bool ShowUpTimes { get; set; }
+
     public bool HasOverlayPosition => OverlayX != int.MinValue && OverlayY != int.MinValue;
 
     public AppSettings Normalize()
@@ -21,6 +23,7 @@ public sealed class AppSettings
             OverlayX = OverlayX,
             OverlayY = OverlayY,
             CancelDebounceMs = Math.Clamp(CancelDebounceMs, MinCancelDebounceMs, MaxCancelDebounceMs),
+            ShowUpTimes = ShowUpTimes,
         };
     }
 }

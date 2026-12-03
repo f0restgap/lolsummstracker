@@ -31,7 +31,7 @@ public sealed class OverlayPresenterTests
         Assert.Equal(5, view.Rows.Count);
         Assert.All(view.Rows, row =>
         {
-            Assert.Equal("F", row.One.Token);
+            Assert.Equal(SummonerSpells.Flash, row.One.SpellKey);
             Assert.Equal(CellState.Idle, row.One.State);
             Assert.Equal(CellState.Idle, row.Two.State);
         });
@@ -100,7 +100,7 @@ public sealed class OverlayPresenterTests
 
         Assert.Equal(CellState.Idle, view.Rows[2].One.State);
         Assert.Equal(CellState.Running, view.Rows[2].Two.State);
-        Assert.Equal("I", view.Rows[2].Two.Token);
+        Assert.Equal(SummonerSpells.Ignite, view.Rows[2].Two.SpellKey);
     }
 
     [Fact]
@@ -111,7 +111,7 @@ public sealed class OverlayPresenterTests
         var view = OverlayPresenter.Build(enemies, new CooldownEngine(), 100, MatchStatus.InMatch);
 
         Assert.Equal(CellState.Unsupported, view.Rows[0].One.State);
-        Assert.Equal("?", view.Rows[0].One.Token);
+        Assert.Null(view.Rows[0].One.SpellKey);
     }
 
     [Fact]
@@ -227,8 +227,38 @@ public sealed class OverlayPresenterTests
     [InlineData(0d, "0:00")]
     [InlineData(59.2d, "1:00")]
     [InlineData(65d, "1:05")]
-    public void RemainingTimeIsCeiledToWholeSeconds(double seconds, string expected)
+    public void ClockTimeIsCeiledToWholeSeconds(double seconds, string expected)
     {
-        Assert.Equal(expected, OverlayPresenter.FormatRemaining(seconds));
+        Assert.Equal(expected, OverlayPresenter.FormatClock(seconds));
+    }
+
+    [Fact]
+    public void RunningCellShowsAbsoluteUpTimeWhenRequested()
+    {
+        var enemies = FiveEnemies();
+        var engine = new CooldownEngine();
+        engine.Click(enemies[2], SpellSlot.One, 100, T0);
+
+        var remaining = OverlayPresenter.Build(enemies, engine, 160, MatchStatus.InMatch);
+        var upTime = OverlayPresenter.Build(enemies, engine, 160, MatchStatus.InMatch, showUpTimes: true);
+
+        Assert.Equal("4:00", remaining.Rows[2].One.TimeText);
+        Assert.Equal("6:40", upTime.Rows[2].One.TimeText);
+    }
+
+    [Fact]
+    public void UpTimeModeLeavesIdleAndUnsupportedCellsUnchanged()
+    {
+        var enemies = FiveEnemies().Append(
+            Enemy("Sett", "TOP", spellOne: "SummonerUnknownSpell")).ToList();
+        var engine = new CooldownEngine();
+        engine.Click(enemies[2], SpellSlot.One, 100, T0);
+
+        var view = OverlayPresenter.Build(enemies, engine, 160, MatchStatus.InMatch, showUpTimes: true);
+
+        Assert.Equal(CellState.Idle, view.Rows[1].One.State);
+        Assert.Equal(string.Empty, view.Rows[1].One.TimeText);
+        Assert.Equal(CellState.Unsupported, view.Rows[5].One.State);
+        Assert.Null(view.Rows[5].One.SpellKey);
     }
 }

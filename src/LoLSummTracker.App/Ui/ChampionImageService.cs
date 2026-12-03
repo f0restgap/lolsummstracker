@@ -47,7 +47,12 @@ public sealed class ChampionImageService : IDisposable
             var key = catalog.ResolveImageKey(championName);
             if (key is not null && catalog.Version.Length > 0)
             {
-                image = await LoadOrDownloadAsync(catalog.Version, key, cancellationToken).ConfigureAwait(false);
+                image = await LoadOrDownloadAsync(
+                    "champions",
+                    catalog.Version,
+                    key,
+                    DataDragonUrls.ChampionSquare(catalog.Version, key),
+                    cancellationToken).ConfigureAwait(false);
             }
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or IOException or NotSupportedException)
@@ -56,6 +61,42 @@ public sealed class ChampionImageService : IDisposable
         }
 
         _memory[championName] = image;
+        return image;
+    }
+
+    public async Task<BitmapSource?> GetSpellIconAsync(string spellKey, CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(spellKey))
+        {
+            return null;
+        }
+
+        var memoryKey = "spell:" + spellKey;
+        if (_memory.TryGetValue(memoryKey, out var cached))
+        {
+            return cached;
+        }
+
+        BitmapSource? image = null;
+        try
+        {
+            var version = await ResolveVersionAsync(cancellationToken).ConfigureAwait(false);
+            if (version.Length > 0)
+            {
+                image = await LoadOrDownloadAsync(
+                    "spells",
+                    version,
+                    spellKey,
+                    DataDragonUrls.SpellIcon(version, spellKey),
+                    cancellationToken).ConfigureAwait(false);
+            }
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or IOException or NotSupportedException)
+        {
+            image = null;
+        }
+
+        _memory[memoryKey] = image;
         return image;
     }
 
@@ -144,14 +185,19 @@ public sealed class ChampionImageService : IDisposable
         return null;
     }
 
-    private async Task<BitmapSource?> LoadOrDownloadAsync(string version, string imageKey, CancellationToken cancellationToken)
+    private async Task<BitmapSource?> LoadOrDownloadAsync(
+        string cacheGroup,
+        string version,
+        string cacheKey,
+        string url,
+        CancellationToken cancellationToken)
     {
-        var directory = System.IO.Path.Combine(_cacheRoot, "champions", version);
-        var path = System.IO.Path.Combine(directory, $"{imageKey}.png");
+        var directory = System.IO.Path.Combine(_cacheRoot, cacheGroup, version);
+        var path = System.IO.Path.Combine(directory, $"{cacheKey}.png");
 
         if (!File.Exists(path))
         {
-            var bytes = await TryDownloadBytesAsync(DataDragonUrls.ChampionSquare(version, imageKey), cancellationToken).ConfigureAwait(false);
+            var bytes = await TryDownloadBytesAsync(url, cancellationToken).ConfigureAwait(false);
             if (bytes is null)
             {
                 return null;

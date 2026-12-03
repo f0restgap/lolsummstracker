@@ -8,7 +8,6 @@ using System.Windows.Media.Imaging;
 using System.Windows.Shapes;
 using System.Windows.Threading;
 using LoLSummTracker.App.Interop;
-using LoLSummTracker.Core.Game;
 using LoLSummTracker.Core.LiveClient;
 using LoLSummTracker.Core.Overlay;
 using Brush = System.Windows.Media.Brush;
@@ -33,17 +32,12 @@ public sealed class OverlayWindow : Window
 {
     private const string InteractiveTag = "interactive";
     private const string DragTag = "drag";
-    private const double PanelWidth = 152;
     private const double PortraitSize = 28;
-    private const string RuneHasteTooltip =
-        "Cosmic Insight (+18 rune summoner haste). Press Tab at match start and mark enemies whose spell cooldown is shorter than the base value.";
-    private const string RuneHasteLockedTooltip =
-        "Cosmic Insight (+18 rune summoner haste), locked for this match.";
 
     private static readonly Brush PanelBackground = new SolidColorBrush(Color.FromArgb(0xD8, 0x0D, 0x11, 0x17));
     private static readonly Brush PanelBorder = new SolidColorBrush(Color.FromArgb(0x4D, 0xFF, 0xFF, 0xFF));
     private static readonly Brush MutedText = new SolidColorBrush(Color.FromArgb(0xB3, 0xE6, 0xED, 0xF3));
-    private static readonly Brush RunningBackground = new SolidColorBrush(Color.FromArgb(0xFF, 0x7A, 0x1F, 0x1F));
+    private static readonly Brush RunningStripBackground = new SolidColorBrush(Color.FromArgb(0xE6, 0x7A, 0x1F, 0x1F));
     private static readonly Brush IdleBackground = new SolidColorBrush(Color.FromArgb(0xFF, 0x1F, 0x26, 0x2F));
     private static readonly Brush RuneActiveBackground = new SolidColorBrush(Color.FromArgb(0xFF, 0x2C, 0x5F, 0x8A));
     private static readonly Brush HoverBorder = new SolidColorBrush(Color.FromArgb(0xFF, 0x7C, 0xC4, 0xFF));
@@ -53,12 +47,30 @@ public sealed class OverlayWindow : Window
     private readonly ChampionImageService _images;
     private readonly DispatcherTimer _timer;
     private readonly StackPanel _rows = new();
-    private readonly Dictionary<(string PlayerKey, SpellSlot Slot), Border> _cells = new();
+    private readonly Dictionary<(string PlayerKey, SpellSlot Slot), CellVisuals> _cells = new();
     private readonly Dictionary<string, Border> _runeControls = new(StringComparer.Ordinal);
     private readonly Dictionary<string, Image> _portraits = new();
     private Border? _done;
+    private Border? _clock;
     private HwndSource? _source;
     private bool _suppressPositionSave;
+
+    private sealed class CellVisuals
+    {
+        public required Border Cell { get; init; }
+
+        public required Image Icon { get; init; }
+
+        public required Ellipse IconPlaceholder { get; init; }
+
+        public required TextBlock UnsupportedText { get; init; }
+
+        public required Border TimeStrip { get; init; }
+
+        public required TextBlock TimeText { get; init; }
+
+        public string? SpellKey { get; set; }
+    }
 
     public OverlayWindow(AppController controller, ChampionImageService images)
     {
@@ -146,7 +158,7 @@ public sealed class OverlayWindow : Window
 
     private UIElement BuildContent()
     {
-        var header = new DockPanel { LastChildFill = true, Margin = new Thickness(2, 0, 2, 6) };
+        var header = new DockPanel { LastChildFill = false, Margin = new Thickness(2, 0, 2, 6) };
 
         // Drawn as shapes rather than a character: a Unicode glyph depends on the font having it,
         // which is how a mojibake'd "≡" ended up rendering as garbage here.
@@ -173,18 +185,8 @@ public sealed class OverlayWindow : Window
             Background = Brushes.Transparent,
             Padding = new Thickness(6, 2, 6, 2),
             Child = grip,
-            ToolTip = "Drag to move",
         };
         DockPanel.SetDock(drag, Dock.Left);
-
-        var title = new TextBlock
-        {
-            Text = "SUMMONERS",
-            FontSize = 10,
-            FontWeight = FontWeights.SemiBold,
-            Foreground = MutedText,
-            VerticalAlignment = VerticalAlignment.Center,
-        };
 
         var done = new Border
         {
@@ -198,7 +200,6 @@ public sealed class OverlayWindow : Window
             Cursor = Cursors.Hand,
             VerticalAlignment = VerticalAlignment.Center,
             Visibility = Visibility.Collapsed,
-            ToolTip = "Finish rune check. Marks freeze for this match.",
             Child = new TextBlock
             {
                 Text = "DONE",
@@ -217,10 +218,66 @@ public sealed class OverlayWindow : Window
         DockPanel.SetDock(done, Dock.Right);
         _done = done;
 
-        // DockPanel fills the last child, so the title is added last.
+        var clockFace = new Grid { Width = 14, Height = 14 };
+        clockFace.Children.Add(new Ellipse
+        {
+            Width = 12,
+            Height = 12,
+            Stroke = MutedText,
+            StrokeThickness = 1.1,
+            HorizontalAlignment = System.Windows.HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center,
+        });
+        clockFace.Children.Add(new Line
+        {
+            X1 = 7,
+            Y1 = 7,
+            X2 = 7,
+            Y2 = 4,
+            Stroke = MutedText,
+            StrokeThickness = 1.1,
+            StrokeStartLineCap = PenLineCap.Round,
+            StrokeEndLineCap = PenLineCap.Round,
+        });
+        clockFace.Children.Add(new Line
+        {
+            X1 = 7,
+            Y1 = 7,
+            X2 = 9.5,
+            Y2 = 8.2,
+            Stroke = MutedText,
+            StrokeThickness = 1.1,
+            StrokeStartLineCap = PenLineCap.Round,
+            StrokeEndLineCap = PenLineCap.Round,
+        });
+
+        var clock = new Border
+        {
+            Tag = InteractiveTag,
+            Width = 20,
+            Height = 20,
+            Margin = new Thickness(0, 0, 4, 0),
+            CornerRadius = new CornerRadius(3),
+            Background = IdleBackground,
+            BorderThickness = new Thickness(1),
+            BorderBrush = PanelBorder,
+            Cursor = Cursors.Hand,
+            VerticalAlignment = VerticalAlignment.Center,
+            Child = clockFace,
+        };
+        clock.MouseLeftButtonUp += (_, _) =>
+        {
+            _controller.ToggleTimeDisplay();
+            Render();
+        };
+        clock.MouseEnter += (_, _) => clock.BorderBrush = HoverBorder;
+        clock.MouseLeave += (_, _) => clock.BorderBrush = PanelBorder;
+        DockPanel.SetDock(clock, Dock.Right);
+        _clock = clock;
+
         header.Children.Add(drag);
         header.Children.Add(done);
-        header.Children.Add(title);
+        header.Children.Add(clock);
 
         var stack = new StackPanel();
         stack.Children.Add(header);
@@ -233,7 +290,6 @@ public sealed class OverlayWindow : Window
             BorderThickness = new Thickness(1),
             CornerRadius = new CornerRadius(5),
             Padding = new Thickness(6),
-            Width = PanelWidth,
             Child = stack,
         };
     }
@@ -244,7 +300,8 @@ public sealed class OverlayWindow : Window
             _controller.Enemies,
             _controller.Engine,
             _controller.Snapshot?.GameTime ?? 0,
-            _controller.Status);
+            _controller.Status,
+            _controller.ShowUpTimes);
 
         if (!view.ShowRows)
         {
@@ -263,6 +320,11 @@ public sealed class OverlayWindow : Window
         if (_done is not null)
         {
             _done.Visibility = view.RuneCheckActive ? Visibility.Visible : Visibility.Collapsed;
+        }
+
+        if (_clock is not null)
+        {
+            _clock.Background = _controller.ShowUpTimes ? RuneActiveBackground : IdleBackground;
         }
 
         var keys = view.Rows.Select(r => r.PlayerKey).ToList();
@@ -286,7 +348,7 @@ public sealed class OverlayWindow : Window
             return;
         }
 
-        if (!checkActive && !marked)
+        if (!checkActive)
         {
             control.Visibility = Visibility.Collapsed;
             control.Tag = null;
@@ -294,28 +356,61 @@ public sealed class OverlayWindow : Window
         }
 
         control.Visibility = Visibility.Visible;
-        control.Tag = checkActive ? InteractiveTag : null;
-        control.Cursor = checkActive ? Cursors.Hand : Cursors.Arrow;
+        control.Tag = InteractiveTag;
+        control.Cursor = Cursors.Hand;
         control.Background = marked ? RuneActiveBackground : IdleBackground;
         control.BorderBrush = PanelBorder;
         control.Opacity = marked ? 1 : 0.55;
-        control.ToolTip = checkActive ? RuneHasteTooltip : RuneHasteLockedTooltip;
     }
 
     private void ApplyCell((string PlayerKey, SpellSlot Slot) key, CellView cellView)
     {
-        if (!_cells.TryGetValue(key, out var cell))
+        if (!_cells.TryGetValue(key, out var visuals))
         {
             return;
         }
 
-        var stack = (StackPanel)cell.Child;
-        var tokenText = (TextBlock)stack.Children[0];
-        var timeText = (TextBlock)stack.Children[1];
+        if (!string.Equals(visuals.SpellKey, cellView.SpellKey, StringComparison.Ordinal))
+        {
+            visuals.SpellKey = cellView.SpellKey;
+            PaintSpellIcon(visuals);
+        }
 
-        tokenText.Text = cellView.Token;
-        timeText.Text = cellView.TimeText;
-        cell.Background = cellView.IsRunning ? RunningBackground : IdleBackground;
+        visuals.TimeText.Text = cellView.TimeText;
+        visuals.TimeStrip.Visibility = cellView.IsRunning ? Visibility.Visible : Visibility.Collapsed;
+
+        var opacity = cellView.IsRunning ? 0.4 : 1.0;
+        visuals.Icon.Opacity = opacity;
+        visuals.IconPlaceholder.Opacity = opacity;
+        visuals.UnsupportedText.Opacity = opacity;
+    }
+
+    private void PaintSpellIcon(CellVisuals visuals)
+    {
+        visuals.Icon.Source = null;
+
+        if (visuals.SpellKey is null)
+        {
+            visuals.IconPlaceholder.Visibility = Visibility.Collapsed;
+            visuals.UnsupportedText.Visibility = Visibility.Visible;
+            return;
+        }
+
+        visuals.UnsupportedText.Visibility = Visibility.Collapsed;
+        visuals.IconPlaceholder.Visibility = Visibility.Visible;
+        _ = LoadSpellIconAsync(visuals, visuals.SpellKey);
+    }
+
+    private async Task LoadSpellIconAsync(CellVisuals visuals, string spellKey)
+    {
+        var source = await _images.GetSpellIconAsync(spellKey).ConfigureAwait(true);
+        if (source is null || !string.Equals(visuals.SpellKey, spellKey, StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        visuals.Icon.Source = source;
+        visuals.IconPlaceholder.Visibility = Visibility.Collapsed;
     }
 
     private List<string> _renderedKeys = new();
@@ -347,8 +442,7 @@ public sealed class OverlayWindow : Window
     }
 
     /// <summary>
-    /// Champion portrait, with the champion name as tooltip. Shows a placeholder until the image
-    /// arrives so the row never changes size.
+    /// Champion portrait. Shows a placeholder until the image arrives so the row never changes size.
     /// </summary>
     private FrameworkElement BuildPortrait(string championName)
     {
@@ -388,7 +482,6 @@ public sealed class OverlayWindow : Window
             Margin = new Thickness(0, 0, 4, 0),
             VerticalAlignment = VerticalAlignment.Center,
             Child = host,
-            ToolTip = championName,
         };
 
         _portraits[championName] = image;
@@ -411,44 +504,87 @@ public sealed class OverlayWindow : Window
 
     private Border BuildCell(string playerKey, SpellSlot slot)
     {
-        var token = new TextBlock
+        var icon = new Image
         {
-            FontSize = 13,
+            Width = 38,
+            Height = 38,
+            Stretch = Stretch.UniformToFill,
+        };
+
+        var iconPlaceholder = new Ellipse
+        {
+            Width = 10,
+            Height = 10,
+            Fill = MutedText,
+            HorizontalAlignment = System.Windows.HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center,
+        };
+
+        var unsupportedText = new TextBlock
+        {
+            Text = "?",
+            FontSize = 16,
             FontWeight = FontWeights.Bold,
             Foreground = Brushes.White,
             HorizontalAlignment = System.Windows.HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center,
+            Visibility = Visibility.Collapsed,
         };
 
-        var time = new TextBlock
+        var iconHost = new Grid { Width = 38, Height = 38, ClipToBounds = true };
+        iconHost.Children.Add(iconPlaceholder);
+        iconHost.Children.Add(icon);
+        iconHost.Children.Add(unsupportedText);
+
+        var timeText = new TextBlock
         {
+            Text = string.Empty,
             FontSize = 9,
-            Foreground = MutedText,
+            Foreground = Brushes.White,
             HorizontalAlignment = System.Windows.HorizontalAlignment.Center,
-            MinHeight = 12,
+            VerticalAlignment = VerticalAlignment.Center,
         };
 
-        var stack = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
-        stack.Children.Add(token);
-        stack.Children.Add(time);
+        var timeStrip = new Border
+        {
+            Height = 13,
+            VerticalAlignment = VerticalAlignment.Bottom,
+            Background = RunningStripBackground,
+            Visibility = Visibility.Collapsed,
+            Child = timeText,
+        };
+
+        var cellHost = new Grid { Width = 38, Height = 38, ClipToBounds = true };
+        cellHost.Children.Add(iconHost);
+        cellHost.Children.Add(timeStrip);
 
         var cell = new Border
         {
             Tag = InteractiveTag,
             Width = 40,
-            Height = 36,
+            Height = 40,
             Margin = new Thickness(2, 0, 0, 0),
             CornerRadius = new CornerRadius(3),
             Background = IdleBackground,
             BorderThickness = new Thickness(1),
             Cursor = Cursors.Hand,
-            Child = stack,
+            Child = cellHost,
         };
 
         cell.MouseLeftButtonUp += OnCellClick;
         cell.MouseEnter += (_, _) => cell.BorderBrush = HoverBorder;
         cell.MouseLeave += (_, _) => cell.BorderBrush = null;
 
-        _cells[(playerKey, slot)] = cell;
+        _cells[(playerKey, slot)] = new CellVisuals
+        {
+            Cell = cell,
+            Icon = icon,
+            IconPlaceholder = iconPlaceholder,
+            UnsupportedText = unsupportedText,
+            TimeStrip = timeStrip,
+            TimeText = timeText,
+        };
+
         return cell;
     }
 
@@ -492,7 +628,6 @@ public sealed class OverlayWindow : Window
             BorderThickness = new Thickness(1),
             BorderBrush = PanelBorder,
             Cursor = Cursors.Hand,
-            ToolTip = RuneHasteTooltip,
             Child = iconHost,
         };
 
@@ -554,7 +689,7 @@ public sealed class OverlayWindow : Window
         (string PlayerKey, SpellSlot Slot)? found = null;
         foreach (var pair in _cells)
         {
-            if (ReferenceEquals(pair.Value, cell))
+            if (ReferenceEquals(pair.Value.Cell, cell))
             {
                 found = pair.Key;
                 break;

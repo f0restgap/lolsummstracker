@@ -55,7 +55,6 @@ public sealed class GameModesTests
     {
         Assert.True(BaseCooldownTable.TryGet(spellKey, out var seconds));
         Assert.Equal(expected, seconds);
-        Assert.NotNull(SummonerSpells.Token(spellKey));
     }
 
     [Fact]

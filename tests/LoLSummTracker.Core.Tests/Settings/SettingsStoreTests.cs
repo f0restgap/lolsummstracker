@@ -25,6 +25,7 @@ public sealed class SettingsStoreTests : IDisposable
 
         Assert.Equal(AppSettings.DefaultCancelDebounceMs, settings.CancelDebounceMs);
         Assert.False(settings.HasOverlayPosition);
+        Assert.False(settings.ShowUpTimes);
     }
 
     [Fact]
@@ -36,6 +37,7 @@ public sealed class SettingsStoreTests : IDisposable
             OverlayX = 120,
             OverlayY = 44,
             CancelDebounceMs = 1500,
+            ShowUpTimes = true,
         };
 
         store.Save(original);
@@ -44,6 +46,7 @@ public sealed class SettingsStoreTests : IDisposable
         Assert.Equal(120, loaded.OverlayX);
         Assert.Equal(44, loaded.OverlayY);
         Assert.Equal(1500, loaded.CancelDebounceMs);
+        Assert.True(loaded.ShowUpTimes);
     }
 
     [Fact]
@@ -54,6 +57,7 @@ public sealed class SettingsStoreTests : IDisposable
         var settings = new SettingsStore(SettingsPath).Load();
 
         Assert.Equal(2500, settings.CancelDebounceMs);
+        Assert.False(settings.ShowUpTimes);
     }
 
     [Fact]
