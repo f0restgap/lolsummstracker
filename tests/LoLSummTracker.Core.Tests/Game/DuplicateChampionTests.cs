@@ -104,7 +104,7 @@ public sealed class DuplicateChampionTests
 
         Assert.Equal(2, view.Rows.Count);
         Assert.Equal(2, view.Rows.Select(r => r.PlayerKey).Distinct().Count());
-        Assert.Single(view.Rows.Where(r => r.One.IsRunning));
+        Assert.Single(view.Rows, r => r.One.IsRunning);
     }
 
     private static OverlayView Present(MatchRoster roster, CooldownEngine engine, double gameTime) =>

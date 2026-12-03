@@ -14,6 +14,11 @@ public static class SummonerSpells
     public const string Ignite = "SummonerDot";
     public const string Smite = "SummonerSmite";
     public const string Teleport = "SummonerTeleport";
+
+    /// <summary>
+    /// The Top role quest's bonus Teleport. It is not a Data Dragon spell; the overlay draws item 1220.
+    /// </summary>
+    public const string QuestTeleport = "SummonerTeleportQuest";
     public const string Mark = "SummonerSnowball";
     public const string Clarity = "SummonerMana";
 }

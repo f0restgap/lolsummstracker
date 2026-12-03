@@ -1,8 +1,8 @@
 # LoL Summ Tracker
 
 A personal-use Windows overlay that tracks enemy **summoner spell cooldowns** and shows live,
-accurately adjusted remaining time over the game — including summoner haste from the enemy's items
-and, when you confirm it during the rune check, their runes.
+accurately adjusted remaining time over the game — including summoner haste from the enemy's items,
+confirmed runes, and Summoner's Rift role-quest rewards.
 
 ## Requirements
 
@@ -32,7 +32,9 @@ dotnet run --project src/LoLSummTracker.App -- --mock
 ```
 
 The tray icon and the About panel both say when mock data is in use. The mock overlay starts in the
-rune-check phase, so you can mark a row and see the shortened timer without a real match.
+rune-check phase, so you can mark a row and see the shortened timer without a real match. Its roster
+also shows a Top enemy without Teleport (third spell cell), a Bot enemy with boots in the role-quest
+slot, and a Mid enemy holding Crimson Lucidity.
 
 | Action | How |
 | --- | --- |
@@ -43,6 +45,7 @@ rune-check phase, so you can mark a row and see the shortened timer without a re
 | Correct a rune mark | Click the icon again while the rune check is still open |
 | Finish the rune check | Click **DONE** in the overlay header; marks freeze and the overlay narrows |
 | Reopen the rune check | Tray icon → **Rune check…**; the overlay widens back |
+| Mark a role quest | Click the small badge on the enemy portrait (Top with Teleport, or Bot) |
 | Change settings | Tray icon → **Settings…** (debounce) |
 | Inspect what the game reported | Tray icon → **Match data…** |
 | Move the overlay | Drag the `≡` grip; the position persists |
@@ -56,7 +59,15 @@ rune-check phase, so you can mark a row and see the shortened timer without a re
 
 Spell slots show the game's summoner spell icons. An idle slot is full-color with no time; a running
 cooldown dims the icon and shows the time in a dark strip. Unsupported spells show `?`. If an icon
-cannot be downloaded, the slot shows a neutral placeholder and tracking continues.
+cannot be downloaded, the slot shows a neutral placeholder and tracking continues. A Top enemy who
+did not take Teleport gets a third cell for the Top quest's bonus Unleashed Teleport, drawn with item
+icon 1220. That row's three cells are slightly narrower, so they occupy the same width as every
+other row's two cells and no empty spell column is left behind.
+
+Role-quest badges are small icons on the portrait: the Top reward icon (1221) for a Top enemy holding
+Teleport, and the Bot reward icon (1207) for a Bot enemy. They are dim when the quest is open and lit
+when complete. A badge reported by the game is read-only; otherwise click it to toggle the mark. The
+overlay deliberately has no tooltips anywhere.
 
 The clock in the overlay header switches every running cell between **remaining time** and
 **up time** — the absolute game-clock moment when the spell becomes available. The choice is saved
@@ -76,9 +87,14 @@ deliberate: no timer is shown rather than a wrong one. Add the spell to
 effective = base / (1 + summonerHaste / 100)
 ```
 
+The Top quest's 30-second Teleport reduction is applied to the final cooldown after haste:
+`effective = (base / (1 + haste / 100)) - 30` while the Top quest is complete.
+
 | Source | Haste | How it is known |
 | --- | --- | --- |
-| Ionian Boots of Lucidity | +10 | Read exactly from the enemy's items |
+| Ionian Boots of Lucidity (3158) | +10 | Read exactly from the enemy's items |
+| Crimson Lucidity (3171) | +20 | Read exactly from the enemy's items; Mid quest upgrade |
+| Bot role-slot boots | +10 or +20 | Read from the role-quest slot, or the last haste boots seen |
 | Cosmic Insight | +18 | **Marked by you** during the per-match rune check |
 
 The game's local API exposes only the keystone and the two rune trees for other players — never
@@ -91,6 +107,31 @@ Tray → **Rune check…** to reopen it; the controls return and the overlay wid
 
 A forgotten mark, or pressing **DONE** too early, leaves that enemy on the base cooldown, so the
 timer runs *late* by up to ~46 s on Flash. That is deliberate: a confirmed value beats a guess.
+
+### Role quests
+
+Summoner's Rift role quests change enemy summoner cooldowns in three ways:
+
+- **Top.** An enemy who did not take Teleport gets a third spell cell for the bonus Unleashed
+  Teleport: 390 s base, reduced by summoner haste. An enemy who did take Teleport gets a portrait
+  badge; marking it complete reduces Teleport's cooldown by 30 s.
+- **Mid.** Crimson Lucidity (item 3171) grants **+20** summoner haste. It is read from the enemy's
+  items like any other item.
+- **Bot.** The quest moves boots into a role-quest slot. Boots reported there are counted
+  automatically. When the slot is not exposed, mark the Bot quest with the portrait badge after
+  checking the enemy's boots; the last haste boots seen for that enemy are counted. The same
+  fallback covers a reported Bot reward whose boots are hidden.
+
+The live client does not document a role-quest slot, and some payloads do not contain one, so the
+badge is always available as the manual fallback. When the game does report a reward, the badge is
+lit and read-only. Role-quest marks and remembered boots belong to the current match and are never
+persisted. Role quests apply only to `CLASSIC` on Summoner's Rift with assigned positions.
+
+Teleport itself evolves: 300 s before 10:00, then Unleashed Teleport's cooldown of 330 s at level 1,
+falling by 10 s per level to 240 s at level 10 and above. The Top quest subtracts 30 s after haste.
+A Teleport already running when the clock reaches 10:00 is capped at the new Unleashed cooldown
+without being restarted. Changing a role-quest mark recomputes the enemy's running timers from their
+original start, the same way a rune mark does.
 
 Tracking covers modes whose cooldowns this build actually knows. Modes are matched by the game mode
 and map pair, not by assuming Summoner's Rift:
@@ -108,8 +149,8 @@ Modes without data are refused rather than guessed, and the reason is shown in *
 
 ## Patch-day upkeep
 
-Two tables encode game data and are refreshed when Riot patches. Both are plain C# constants, one
-file each:
+Several tables and rules encode game data and are refreshed when Riot patches. They are plain C#
+constants, one file each:
 
 1. `src/LoLSummTracker.Core/Game/BaseCooldownTable.cs` — base cooldowns. Compare against Riot's
    official Data Dragon file for the new patch:
@@ -120,6 +161,11 @@ file each:
    `https://ddragon.leagueoflegends.com/cdn/<version>/data/en_US/item.json` and the Cosmic Insight
    text in `.../runesReforged.json`. If an upgraded or variant haste item appears under a new id,
    add it here or it will not be counted.
+3. `src/LoLSummTracker.Core/Game/TeleportCooldownRules.cs` — Teleport's 10:00 transformation,
+   the Unleashed level curve, and the Top quest reduction.
+4. `src/LoLSummTracker.Core/Game/RoleQuestRules.cs` — the role-quest item ids, the bonus Teleport
+   base and icon ids, and which boots count as haste boots. Check the role-quest item descriptions
+   when Riot renumbers a reward.
 
 Then:
 
@@ -138,8 +184,9 @@ anchored on Riot's published root certificate (`riotgames.pem`, embedded from
 `https://static.developer.riotgames.com/docs/lol/riotgames.pem`), because the game serves a leaf that
 Windows does not trust by default.
 
-The one outbound request is to Riot's official Data Dragon for champion portraits and summoner spell
-icons (`champion.json`, `img/champion/<key>.png`, and `img/spell/<key>.png`). Images are cached under
+The one outbound request is to Riot's official Data Dragon for champion portraits, summoner spell
+icons, and role-quest item icons (`champion.json`, `img/champion/<key>.png`,
+`img/spell/<key>.png`, and `img/item/<id>.png`). Images are cached under
 `%APPDATA%\LoLSummTracker\images` and are never fetched twice for the same patch. If a download
 fails, the overlay shows a placeholder and keeps working offline. There are no accounts, no Riot API
 keys and no telemetry.

@@ -49,15 +49,16 @@ public sealed class MockMatchDataSource : IMatchDataSource
             Player("Thresh", "UTILITY", "ORDER", "Ally Thresh#MOCK", 8439, 8400, 8300,
                 SummonerSpells.Flash, SummonerSpells.Ignite),
 
-            // Enemy team: varied haste and spells so every cell, token, and timer is exercised.
+            // Enemy team: varied haste and spells so every cell, role-quest control, and timer is
+            // exercised. Darius has no Teleport, so the Top quest's third cell is visible.
             Player("Darius", "TOP", "CHAOS", "Enemy Darius#MOCK", 8010, 8000, 8300,
-                SummonerSpells.Flash, SummonerSpells.Teleport, items: new[] { 3158 }),
+                SummonerSpells.Flash, SummonerSpells.Ignite, items: new[] { 3158 }),
             Player("Vi", "JUNGLE", "CHAOS", "Enemy Vi#MOCK", 8010, 8000, 8100,
                 SummonerSpells.Flash, SummonerSpells.Smite),
             Player("Viktor", "MIDDLE", "CHAOS", "Enemy Viktor#MOCK", 8229, 8200, 8300,
-                SummonerSpells.Flash, SummonerSpells.Cleanse),
+                SummonerSpells.Flash, SummonerSpells.Cleanse, items: new[] { 3171 }),
             Player("Caitlyn", "BOTTOM", "CHAOS", "Enemy Caitlyn#MOCK", 8021, 8000, 8200,
-                SummonerSpells.Flash, SummonerSpells.Heal),
+                SummonerSpells.Flash, SummonerSpells.Heal, roleQuestItemId: 3158),
             Player("Lulu", "UTILITY", "CHAOS", "Enemy Lulu#MOCK", 8465, 8400, 8200,
                 SummonerSpells.Flash, SummonerSpells.Exhaust, items: new[] { 3158 }),
         };
@@ -79,8 +80,12 @@ public sealed class MockMatchDataSource : IMatchDataSource
         int secondaryTree,
         string spellOne,
         string spellTwo,
-        int[]? items = null) =>
+        int[]? items = null,
+        int? roleQuestItemId = null) =>
         new(champion, position, team, false, 9, items ?? Array.Empty<int>(),
             new RuneSelection(keystone, primaryTree, secondaryTree), spellOne, spellTwo,
-            riotId.Split('#')[0], riotId);
+            riotId.Split('#')[0], riotId)
+        {
+            RoleQuestItemId = roleQuestItemId,
+        };
 }

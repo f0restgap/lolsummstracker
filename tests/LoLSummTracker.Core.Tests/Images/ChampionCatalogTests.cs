@@ -72,5 +72,8 @@ public sealed class ChampionCatalogTests
         Assert.Equal(
             "https://ddragon.leagueoflegends.com/cdn/16.23.1/img/spell/SummonerFlash.png",
             DataDragonUrls.SpellIcon("16.23.1", "SummonerFlash"));
+        Assert.Equal(
+            "https://ddragon.leagueoflegends.com/cdn/16.23.1/img/item/1220.png",
+            DataDragonUrls.ItemIcon("16.23.1", 1220));
     }
 }

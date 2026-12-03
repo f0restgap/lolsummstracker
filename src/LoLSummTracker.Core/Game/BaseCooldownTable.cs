@@ -24,6 +24,7 @@ public static class BaseCooldownTable
         [SummonerSpells.Ignite] = 180,
         [SummonerSpells.Smite] = 15,
         [SummonerSpells.Teleport] = 300,
+        [SummonerSpells.QuestTeleport] = RoleQuestRules.TopTeleportBaseSeconds,
 
         // Howling Abyss only. Harmless to list globally because these spells are not selectable on
         // Summoner's Rift, and they let ARAM be supported without a second table.

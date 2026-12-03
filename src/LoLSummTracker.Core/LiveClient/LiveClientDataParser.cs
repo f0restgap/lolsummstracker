@@ -129,7 +129,7 @@ public static class LiveClientDataParser
             spellTwo = ParseSpell(spells, "summonerSpellTwo");
         }
 
-        return new PlayerState(
+        var player = new PlayerState(
             ChampionName: GetString(element, "championName") ?? string.Empty,
             Position: GetString(element, "position") ?? string.Empty,
             Team: GetString(element, "team") ?? string.Empty,
@@ -141,7 +141,104 @@ public static class LiveClientDataParser
             SpellTwoId: spellTwo,
             SummonerName: GetString(element, "summonerName"),
             RiotId: GetString(element, "riotId"));
+
+        var roleQuestItemId = ParseRoleQuestItemId(element);
+        return roleQuestItemId is null ? player : player with { RoleQuestItemId = roleQuestItemId };
     }
+
+    private static readonly string[] RoleQuestPropertyNames =
+    {
+        "roleQuestItem",
+        "roleQuest",
+        "questItem",
+        "roleBoundItem",
+        "roleSlotItem",
+        "roleQuestItemId",
+    };
+
+    /// <summary>
+    /// The role-quest slot is undocumented and absent from some live payloads. Read it tolerantly,
+    /// but only from role/quest/bound-shaped paths so a normal nested item id is never mistaken for it.
+    /// </summary>
+    private static int? ParseRoleQuestItemId(JsonElement player)
+    {
+        foreach (var propertyName in RoleQuestPropertyNames)
+        {
+            if (!TryGetProperty(player, propertyName, out var value))
+            {
+                continue;
+            }
+
+            var itemId = FindItemId(value, inRoleContext: true, depth: 0);
+            if (itemId is not null)
+            {
+                return itemId;
+            }
+        }
+
+        return FindItemId(player, inRoleContext: false, depth: 0);
+    }
+
+    private static int? FindItemId(JsonElement element, bool inRoleContext, int depth)
+    {
+        if (depth > 4)
+        {
+            return null;
+        }
+
+        if (element.ValueKind == JsonValueKind.Object)
+        {
+            foreach (var property in element.EnumerateObject())
+            {
+                if (property.NameEquals("items"))
+                {
+                    continue;
+                }
+
+                var roleContext = inRoleContext
+                    || property.Name.Contains("role", StringComparison.OrdinalIgnoreCase)
+                    || property.Name.Contains("quest", StringComparison.OrdinalIgnoreCase)
+                    || property.Name.Contains("bound", StringComparison.OrdinalIgnoreCase);
+
+                if (roleContext && IsItemIdProperty(property.Name) && TryGetPositiveInt(property.Value) is int itemId)
+                {
+                    return itemId;
+                }
+
+                var nested = FindItemId(property.Value, roleContext, depth + 1);
+                if (nested is not null)
+                {
+                    return nested;
+                }
+            }
+        }
+        else if (element.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var item in element.EnumerateArray())
+            {
+                var nested = FindItemId(item, inRoleContext, depth + 1);
+                if (nested is not null)
+                {
+                    return nested;
+                }
+            }
+        }
+        else if (inRoleContext && TryGetPositiveInt(element) is int direct)
+        {
+            return direct;
+        }
+
+        return null;
+    }
+
+    private static bool IsItemIdProperty(string name) =>
+        string.Equals(name, "itemID", StringComparison.OrdinalIgnoreCase)
+        || string.Equals(name, "itemId", StringComparison.OrdinalIgnoreCase);
+
+    private static int? TryGetPositiveInt(JsonElement value) =>
+        value.ValueKind == JsonValueKind.Number && value.TryGetInt32(out var number) && number > 0
+            ? number
+            : null;
 
     private static string? ParseSpell(JsonElement spells, string propertyName)
     {

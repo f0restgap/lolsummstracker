@@ -28,7 +28,7 @@ public static class DiagnosticsText
         }
 
         builder.AppendLine($"Mode: {snapshot.GameMode}   Map: {snapshot.MapNumber}   Game time: {snapshot.GameTime:0}s");
-        builder.AppendLine($"Supported mode: {snapshot.IsSupportedMode}");
+        builder.AppendLine($"Supported mode: {snapshot.IsSupportedMode}   Role quests: {controller.Engine.RoleQuestsEnabled}");
         if (!snapshot.IsSupportedMode)
         {
             builder.AppendLine($"Not tracked: {GameModes.DescribeUnsupported(snapshot.GameMode, snapshot.MapNumber)}");
@@ -40,10 +40,14 @@ public static class DiagnosticsText
         foreach (var player in snapshot.Players)
         {
             var mark = controller.Enemies.Any(e => e.Key == player.Key) ? "ENEMY" : "     ";
-            var haste = SummonerHasteRules.Total(player, controller.Engine.IsRuneHasteMarked(player.Key));
+            var haste = controller.Engine.HasteFor(player);
+            var questItem = player.RoleQuestItemId?.ToString() ?? "-";
+            var topQuest = controller.Engine.IsTopQuestComplete(player) ? "complete" : "open";
+            var botQuest = controller.Engine.IsBotQuestComplete(player) ? "complete" : "open";
             builder.AppendLine(
                 $"{mark} {player.Team,-5} {player.ChampionName,-14} {player.Position,-8} " +
-                $"{player.SpellOneId ?? "?"} / {player.SpellTwoId ?? "?"}  haste={haste}  items=[{string.Join(",", player.ItemIds)}]");
+                $"{player.SpellOneId ?? "?"} / {player.SpellTwoId ?? "?"}  haste={haste}  " +
+                $"questItem={questItem} top={topQuest} bot={botQuest}  items=[{string.Join(",", player.ItemIds)}]");
         }
 
         return builder.ToString();

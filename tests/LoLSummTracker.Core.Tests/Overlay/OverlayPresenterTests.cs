@@ -192,13 +192,13 @@ public sealed class OverlayPresenterTests
         engine.Click(viktor, SpellSlot.One, 100, T0);
         var duringCheck = OverlayPresenter.Build(enemies, engine, 100, MatchStatus.InMatch);
         Assert.True(duringCheck.RuneCheckActive);
-        Assert.Equal("5:00", duringCheck.Rows.Single(r => r.PlayerKey == viktor.Key).One.TimeText);
+        Assert.Equal("4:10", duringCheck.Rows.Single(r => r.PlayerKey == viktor.Key).One.TimeText);
 
         engine.SetRuneHasteMark(viktor, true, 100);
         var marked = OverlayPresenter.Build(enemies, engine, 100, MatchStatus.InMatch);
         var markedRow = marked.Rows.Single(r => r.PlayerKey == viktor.Key);
         Assert.True(markedRow.RuneHasteMarked);
-        Assert.Equal("4:15", markedRow.One.TimeText);
+        Assert.Equal("3:38", markedRow.One.TimeText);
 
         engine.CompleteRuneCheck();
         var complete = OverlayPresenter.Build(enemies, engine, 100, MatchStatus.InMatch);

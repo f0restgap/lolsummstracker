@@ -18,7 +18,10 @@ public static class SummonerHasteRules
     private static readonly Dictionary<int, int> ItemHaste = new()
     {
         [3158] = 10, // Ionian Boots of Lucidity
+        [RoleQuestRules.MidUpgradedBootsItemId] = 20, // Crimson Lucidity
     };
+
+    public static bool TryGetItemHaste(int itemId, out int haste) => ItemHaste.TryGetValue(itemId, out haste);
 
     public static int FromItems(IEnumerable<int> itemIds)
     {
@@ -35,7 +38,10 @@ public static class SummonerHasteRules
     }
 
     public static int Total(PlayerState enemy, bool runeHasteMarked) =>
-        FromItems(enemy.ItemIds) + (runeHasteMarked ? RuneHaste : 0);
+        Total(enemy.ItemIds, runeHasteMarked);
+
+    public static int Total(IEnumerable<int> itemIds, bool runeHasteMarked) =>
+        FromItems(itemIds) + (runeHasteMarked ? RuneHaste : 0);
 
     /// <summary>
     /// Cooldown reduction from haste is <c>base / (1 + haste/100)</c>; ability haste does not apply.

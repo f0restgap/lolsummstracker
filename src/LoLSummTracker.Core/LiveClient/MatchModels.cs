@@ -6,6 +6,7 @@ public enum SpellSlot
 {
     One = 0,
     Two = 1,
+    Three = 2,
 }
 
 public sealed record RuneSelection(int? KeystoneId, int? PrimaryTreeId, int? SecondaryTreeId);
@@ -41,7 +42,31 @@ public sealed record PlayerState(
     /// <summary>Unique key assigned by the parser when the natural identity is not unique.</summary>
     public string? KeyOverride { get; init; }
 
-    public string? SpellId(SpellSlot slot) => slot == SpellSlot.One ? SpellOneId : SpellTwoId;
+    /// <summary>
+    /// An item the game reports outside the normal inventory, when a role quest moves or grants one.
+    /// </summary>
+    public int? RoleQuestItemId { get; init; }
+
+    public bool HasTeleport =>
+        string.Equals(SpellOneId, SummonerSpells.Teleport, StringComparison.Ordinal)
+        || string.Equals(SpellTwoId, SummonerSpells.Teleport, StringComparison.Ordinal);
+
+    public bool IsTop => GamePositions.IsTop(Position);
+
+    public bool IsBottom => GamePositions.IsBottom(Position);
+
+    /// <summary>
+    /// The Top quest's bonus Teleport is available only to a Top player who did not take Teleport.
+    /// </summary>
+    public string? RoleQuestSpellId => IsTop && !HasTeleport ? SummonerSpells.QuestTeleport : null;
+
+    public string? SpellId(SpellSlot slot) => slot switch
+    {
+        SpellSlot.One => SpellOneId,
+        SpellSlot.Two => SpellTwoId,
+        SpellSlot.Three => RoleQuestSpellId,
+        _ => null,
+    };
 
     public string DisplayName => RiotId ?? SummonerName ?? ChampionName;
 }

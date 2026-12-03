@@ -33,6 +33,9 @@ public sealed class OverlayWindow : Window
     private const string InteractiveTag = "interactive";
     private const string DragTag = "drag";
     private const double PortraitSize = 28;
+    private const double CellHeight = 40;
+    private const double StandardCellWidth = 40;
+    private const double CompactCellWidth = 26;
 
     private static readonly Brush PanelBackground = new SolidColorBrush(Color.FromArgb(0xD8, 0x0D, 0x11, 0x17));
     private static readonly Brush PanelBorder = new SolidColorBrush(Color.FromArgb(0x4D, 0xFF, 0xFF, 0xFF));
@@ -49,7 +52,8 @@ public sealed class OverlayWindow : Window
     private readonly StackPanel _rows = new();
     private readonly Dictionary<(string PlayerKey, SpellSlot Slot), CellVisuals> _cells = new();
     private readonly Dictionary<string, Border> _runeControls = new(StringComparer.Ordinal);
-    private readonly Dictionary<string, Image> _portraits = new();
+    private readonly Dictionary<string, Image> _portraits = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, RoleQuestBadgeVisuals> _roleQuestBadges = new(StringComparer.Ordinal);
     private Border? _done;
     private Border? _clock;
     private HwndSource? _source;
@@ -70,6 +74,19 @@ public sealed class OverlayWindow : Window
         public required TextBlock TimeText { get; init; }
 
         public string? SpellKey { get; set; }
+
+        public int? ItemIconId { get; set; }
+    }
+
+    private sealed class RoleQuestBadgeVisuals
+    {
+        public required Border Badge { get; init; }
+
+        public required Image Icon { get; init; }
+
+        public required Ellipse IconPlaceholder { get; init; }
+
+        public int? IconItemId { get; set; }
     }
 
     public OverlayWindow(AppController controller, ChampionImageService images)
@@ -308,6 +325,8 @@ public sealed class OverlayWindow : Window
             _rows.Children.Clear();
             _cells.Clear();
             _runeControls.Clear();
+            _portraits.Clear();
+            _roleQuestBadges.Clear();
             _renderedKeys.Clear();
             if (_done is not null)
             {
@@ -327,7 +346,7 @@ public sealed class OverlayWindow : Window
             _clock.Background = _controller.ShowUpTimes ? RuneActiveBackground : IdleBackground;
         }
 
-        var keys = view.Rows.Select(r => r.PlayerKey).ToList();
+        var keys = view.Rows.Select(RowSignature).ToList();
         if (!RowsMatch(keys))
         {
             RebuildRows(view.Rows);
@@ -337,6 +356,12 @@ public sealed class OverlayWindow : Window
         {
             ApplyCell((row.PlayerKey, SpellSlot.One), row.One);
             ApplyCell((row.PlayerKey, SpellSlot.Two), row.Two);
+            if (row.Quest is not null)
+            {
+                ApplyCell((row.PlayerKey, SpellSlot.Three), row.Quest);
+            }
+
+            ApplyRoleQuestBadge(row.PlayerKey, row.RoleQuestBadge);
             ApplyRune(row.PlayerKey, row.RuneHasteMarked, view.RuneCheckActive);
         }
     }
@@ -363,6 +388,53 @@ public sealed class OverlayWindow : Window
         control.Opacity = marked ? 1 : 0.55;
     }
 
+    private void ApplyRoleQuestBadge(string playerKey, RoleQuestBadgeView? view)
+    {
+        if (!_roleQuestBadges.TryGetValue(playerKey, out var visuals))
+        {
+            return;
+        }
+
+        if (view is null)
+        {
+            visuals.Badge.Visibility = Visibility.Collapsed;
+            visuals.Badge.Tag = null;
+            visuals.Badge.Cursor = Cursors.Arrow;
+            visuals.Badge.BorderBrush = PanelBorder;
+            return;
+        }
+
+        visuals.Badge.Visibility = Visibility.Visible;
+        visuals.Badge.Tag = view.Interactive ? InteractiveTag : null;
+        visuals.Badge.Cursor = view.Interactive ? Cursors.Hand : Cursors.Arrow;
+        visuals.Badge.Background = view.Complete ? RuneActiveBackground : IdleBackground;
+        visuals.Badge.Opacity = view.Complete ? 1.0 : 0.55;
+        if (!view.Interactive)
+        {
+            visuals.Badge.BorderBrush = PanelBorder;
+        }
+
+        if (visuals.IconItemId != view.IconItemId)
+        {
+            visuals.IconItemId = view.IconItemId;
+            visuals.Icon.Source = null;
+            visuals.IconPlaceholder.Visibility = Visibility.Visible;
+            _ = LoadRoleQuestBadgeIconAsync(visuals, view.IconItemId);
+        }
+    }
+
+    private async Task LoadRoleQuestBadgeIconAsync(RoleQuestBadgeVisuals visuals, int itemId)
+    {
+        var source = await _images.GetItemIconAsync(itemId).ConfigureAwait(true);
+        if (source is null || visuals.IconItemId != itemId)
+        {
+            return;
+        }
+
+        visuals.Icon.Source = source;
+        visuals.IconPlaceholder.Visibility = Visibility.Collapsed;
+    }
+
     private void ApplyCell((string PlayerKey, SpellSlot Slot) key, CellView cellView)
     {
         if (!_cells.TryGetValue(key, out var visuals))
@@ -370,9 +442,11 @@ public sealed class OverlayWindow : Window
             return;
         }
 
-        if (!string.Equals(visuals.SpellKey, cellView.SpellKey, StringComparison.Ordinal))
+        if (!string.Equals(visuals.SpellKey, cellView.SpellKey, StringComparison.Ordinal)
+            || visuals.ItemIconId != cellView.ItemIconId)
         {
             visuals.SpellKey = cellView.SpellKey;
+            visuals.ItemIconId = cellView.ItemIconId;
             PaintSpellIcon(visuals);
         }
 
@@ -398,13 +472,35 @@ public sealed class OverlayWindow : Window
 
         visuals.UnsupportedText.Visibility = Visibility.Collapsed;
         visuals.IconPlaceholder.Visibility = Visibility.Visible;
-        _ = LoadSpellIconAsync(visuals, visuals.SpellKey);
+
+        if (visuals.ItemIconId is int itemIconId)
+        {
+            _ = LoadItemIconAsync(visuals, itemIconId);
+        }
+        else
+        {
+            _ = LoadSpellIconAsync(visuals, visuals.SpellKey);
+        }
     }
 
     private async Task LoadSpellIconAsync(CellVisuals visuals, string spellKey)
     {
         var source = await _images.GetSpellIconAsync(spellKey).ConfigureAwait(true);
-        if (source is null || !string.Equals(visuals.SpellKey, spellKey, StringComparison.Ordinal))
+        if (source is null
+            || visuals.ItemIconId is not null
+            || !string.Equals(visuals.SpellKey, spellKey, StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        visuals.Icon.Source = source;
+        visuals.IconPlaceholder.Visibility = Visibility.Collapsed;
+    }
+
+    private async Task LoadItemIconAsync(CellVisuals visuals, int itemId)
+    {
+        var source = await _images.GetItemIconAsync(itemId).ConfigureAwait(true);
+        if (source is null || visuals.ItemIconId != itemId)
         {
             return;
         }
@@ -417,13 +513,17 @@ public sealed class OverlayWindow : Window
 
     private bool RowsMatch(IReadOnlyList<string> keys) => _renderedKeys.SequenceEqual(keys, StringComparer.Ordinal);
 
+    private static string RowSignature(EnemyRowView row) =>
+        $"{row.PlayerKey}|{(row.Quest is null ? "two" : "three")}";
+
     private void RebuildRows(IReadOnlyList<EnemyRowView> rows)
     {
         _rows.Children.Clear();
         _cells.Clear();
         _runeControls.Clear();
         _portraits.Clear();
-        _renderedKeys = rows.Select(r => r.PlayerKey).ToList();
+        _roleQuestBadges.Clear();
+        _renderedKeys = rows.Select(RowSignature).ToList();
 
         foreach (var rowView in rows)
         {
@@ -433,9 +533,17 @@ public sealed class OverlayWindow : Window
                 Margin = new Thickness(0, 2, 0, 0),
             };
 
-            row.Children.Add(BuildPortrait(rowView.ChampionName));
-            row.Children.Add(BuildCell(rowView.PlayerKey, SpellSlot.One));
-            row.Children.Add(BuildCell(rowView.PlayerKey, SpellSlot.Two));
+            // Three compact cells occupy exactly the width of two standard cells, so a Top row with
+            // the bonus Teleport does not leave an empty spell column in every other row.
+            var compactCells = rowView.Quest is not null;
+            row.Children.Add(BuildPortrait(rowView.PlayerKey, rowView.ChampionName));
+            row.Children.Add(BuildCell(rowView.PlayerKey, SpellSlot.One, compactCells));
+            row.Children.Add(BuildCell(rowView.PlayerKey, SpellSlot.Two, compactCells));
+            if (rowView.Quest is not null)
+            {
+                row.Children.Add(BuildCell(rowView.PlayerKey, SpellSlot.Three, compact: true));
+            }
+
             row.Children.Add(BuildRuneControl(rowView.PlayerKey));
             _rows.Children.Add(row);
         }
@@ -444,7 +552,7 @@ public sealed class OverlayWindow : Window
     /// <summary>
     /// Champion portrait. Shows a placeholder until the image arrives so the row never changes size.
     /// </summary>
-    private FrameworkElement BuildPortrait(string championName)
+    private FrameworkElement BuildPortrait(string playerKey, string championName)
     {
         var image = new Image
         {
@@ -473,6 +581,57 @@ public sealed class OverlayWindow : Window
         host.Children.Add(placeholder);
         host.Children.Add(image);
 
+        var badgeIcon = new Image
+        {
+            Width = 10,
+            Height = 10,
+            Stretch = Stretch.UniformToFill,
+        };
+
+        var badgePlaceholder = new Ellipse
+        {
+            Width = 4,
+            Height = 4,
+            Fill = MutedText,
+            Visibility = Visibility.Collapsed,
+        };
+
+        var badgeHost = new Grid { Width = 10, Height = 10 };
+        badgeHost.Children.Add(badgePlaceholder);
+        badgeHost.Children.Add(badgeIcon);
+
+        var badge = new Border
+        {
+            Width = 12,
+            Height = 12,
+            HorizontalAlignment = System.Windows.HorizontalAlignment.Right,
+            VerticalAlignment = VerticalAlignment.Bottom,
+            Margin = new Thickness(0, 0, 1, 1),
+            CornerRadius = new CornerRadius(2),
+            Background = IdleBackground,
+            BorderThickness = new Thickness(1),
+            BorderBrush = PanelBorder,
+            Visibility = Visibility.Collapsed,
+            Child = badgeHost,
+        };
+        badge.MouseLeftButtonUp += OnRoleQuestBadgeClick;
+        badge.MouseEnter += (_, _) =>
+        {
+            if (badge.Tag is string)
+            {
+                badge.BorderBrush = HoverBorder;
+            }
+        };
+        badge.MouseLeave += (_, _) => badge.BorderBrush = PanelBorder;
+
+        host.Children.Add(badge);
+        _roleQuestBadges[playerKey] = new RoleQuestBadgeVisuals
+        {
+            Badge = badge,
+            Icon = badgeIcon,
+            IconPlaceholder = badgePlaceholder,
+        };
+
         var frame = new Border
         {
             Width = PortraitSize,
@@ -484,7 +643,7 @@ public sealed class OverlayWindow : Window
             Child = host,
         };
 
-        _portraits[championName] = image;
+        _portraits[playerKey] = image;
         _ = LoadPortraitAsync(championName, image, placeholder);
 
         return frame;
@@ -502,19 +661,23 @@ public sealed class OverlayWindow : Window
         placeholder.Visibility = Visibility.Collapsed;
     }
 
-    private Border BuildCell(string playerKey, SpellSlot slot)
+    private Border BuildCell(string playerKey, SpellSlot slot, bool compact = false)
     {
+        var cellWidth = compact ? CompactCellWidth : StandardCellWidth;
+        var hostWidth = cellWidth - 2;
+        var hostHeight = CellHeight - 2;
+
         var icon = new Image
         {
-            Width = 38,
-            Height = 38,
+            Width = hostWidth,
+            Height = hostWidth,
             Stretch = Stretch.UniformToFill,
         };
 
         var iconPlaceholder = new Ellipse
         {
-            Width = 10,
-            Height = 10,
+            Width = compact ? 8 : 10,
+            Height = compact ? 8 : 10,
             Fill = MutedText,
             HorizontalAlignment = System.Windows.HorizontalAlignment.Center,
             VerticalAlignment = VerticalAlignment.Center,
@@ -523,7 +686,7 @@ public sealed class OverlayWindow : Window
         var unsupportedText = new TextBlock
         {
             Text = "?",
-            FontSize = 16,
+            FontSize = compact ? 12 : 16,
             FontWeight = FontWeights.Bold,
             Foreground = Brushes.White,
             HorizontalAlignment = System.Windows.HorizontalAlignment.Center,
@@ -531,7 +694,7 @@ public sealed class OverlayWindow : Window
             Visibility = Visibility.Collapsed,
         };
 
-        var iconHost = new Grid { Width = 38, Height = 38, ClipToBounds = true };
+        var iconHost = new Grid { Width = hostWidth, Height = hostHeight, ClipToBounds = true };
         iconHost.Children.Add(iconPlaceholder);
         iconHost.Children.Add(icon);
         iconHost.Children.Add(unsupportedText);
@@ -539,7 +702,7 @@ public sealed class OverlayWindow : Window
         var timeText = new TextBlock
         {
             Text = string.Empty,
-            FontSize = 9,
+            FontSize = compact ? 7 : 9,
             Foreground = Brushes.White,
             HorizontalAlignment = System.Windows.HorizontalAlignment.Center,
             VerticalAlignment = VerticalAlignment.Center,
@@ -554,15 +717,15 @@ public sealed class OverlayWindow : Window
             Child = timeText,
         };
 
-        var cellHost = new Grid { Width = 38, Height = 38, ClipToBounds = true };
+        var cellHost = new Grid { Width = hostWidth, Height = hostHeight, ClipToBounds = true };
         cellHost.Children.Add(iconHost);
         cellHost.Children.Add(timeStrip);
 
         var cell = new Border
         {
             Tag = InteractiveTag,
-            Width = 40,
-            Height = 40,
+            Width = cellWidth,
+            Height = CellHeight,
             Margin = new Thickness(2, 0, 0, 0),
             CornerRadius = new CornerRadius(3),
             Background = IdleBackground,
@@ -677,6 +840,38 @@ public sealed class OverlayWindow : Window
             DiagnosticsLog.Write($"rune icon load failed: {ex.Message}");
             return null;
         }
+    }
+
+    private void OnRoleQuestBadgeClick(object sender, MouseButtonEventArgs e)
+    {
+        if (sender is not Border badge || badge.Tag is not string)
+        {
+            return;
+        }
+
+        string? playerKey = null;
+        foreach (var pair in _roleQuestBadges)
+        {
+            if (ReferenceEquals(pair.Value.Badge, badge))
+            {
+                playerKey = pair.Key;
+                break;
+            }
+        }
+
+        if (playerKey is null)
+        {
+            return;
+        }
+
+        var enemy = _controller.Enemies.FirstOrDefault(state => state.Key == playerKey);
+        if (enemy is null)
+        {
+            return;
+        }
+
+        _controller.ToggleRoleQuest(enemy);
+        Render();
     }
 
     private void OnCellClick(object sender, MouseButtonEventArgs e)

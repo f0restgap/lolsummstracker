@@ -23,6 +23,7 @@ public sealed class CooldownEngineTests
     [Theory]
     [InlineData(SummonerSpells.Flash, 300d)]
     [InlineData(SummonerSpells.Teleport, 300d)]
+    [InlineData(SummonerSpells.QuestTeleport, 390d)]
     [InlineData(SummonerSpells.Cleanse, 240d)]
     [InlineData(SummonerSpells.Ghost, 240d)]
     [InlineData(SummonerSpells.Ignite, 180d)]
@@ -31,6 +32,15 @@ public sealed class CooldownEngineTests
     {
         Assert.True(BaseCooldownTable.TryGet(spellKey, out var seconds));
         Assert.Equal(expected, seconds);
+    }
+
+    [Theory]
+    [InlineData(3158, 10)]
+    [InlineData(3171, 20)]
+    public void HasteItemsAreKnown(int itemId, int expected)
+    {
+        Assert.True(SummonerHasteRules.TryGetItemHaste(itemId, out var haste));
+        Assert.Equal(expected, haste);
     }
 
     [Fact]

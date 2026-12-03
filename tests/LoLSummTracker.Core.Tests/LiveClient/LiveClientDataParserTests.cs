@@ -155,4 +155,89 @@ public sealed class LiveClientDataParserTests
         Assert.Equal("SummonerHaste", SummonerSpellKeys.Resolve(null, "Ghost"));
         Assert.Null(SummonerSpellKeys.Resolve(null, "Not A Spell"));
     }
+
+    [Fact]
+    public void ParsesRoleQuestItemFromNestedObject()
+    {
+        const string player = """
+        {
+          "championName": "Darius",
+          "team": "CHAOS",
+          "roleQuestItem": { "itemID": 1221 }
+        }
+        """;
+
+        Assert.Equal(1221, ParseRoleQuestItem(player));
+    }
+
+    [Fact]
+    public void ParsesRoleQuestItemFromNumericRewardProperty()
+    {
+        const string player = """
+        {
+          "championName": "Caitlyn",
+          "team": "CHAOS",
+          "roleBoundItem": 3158
+        }
+        """;
+
+        Assert.Equal(3158, ParseRoleQuestItem(player));
+    }
+
+    [Fact]
+    public void ParsesRoleQuestItemFromDeepQuestObject()
+    {
+        const string player = """
+        {
+          "championName": "Caitlyn",
+          "team": "CHAOS",
+          "roleQuest": { "progress": { "itemID": 1207 } }
+        }
+        """;
+
+        Assert.Equal(1207, ParseRoleQuestItem(player));
+    }
+
+    [Fact]
+    public void IgnoresNormalInventoryItemsWhenLookingForRoleQuest()
+    {
+        const string player = """
+        {
+          "championName": "Darius",
+          "team": "CHAOS",
+          "items": [ { "itemID": 3158, "count": 1 } ],
+          "roleQuestItem": { "itemID": 0 }
+        }
+        """;
+
+        Assert.Null(ParseRoleQuestItem(player));
+    }
+
+    [Fact]
+    public void IgnoresUnrelatedNestedItemIds()
+    {
+        const string player = """
+        {
+          "championName": "Darius",
+          "team": "CHAOS",
+          "scores": { "itemID": 3158 }
+        }
+        """;
+
+        Assert.Null(ParseRoleQuestItem(player));
+    }
+
+    private static int? ParseRoleQuestItem(string playerJson)
+    {
+        var json = $$"""
+        {
+          "allPlayers": [ {{playerJson}} ],
+          "gameData": { "gameMode": "CLASSIC", "mapNumber": 11, "gameTime": 100 }
+        }
+        """;
+
+        var snapshot = LiveClientDataParser.TryParse(json);
+        Assert.NotNull(snapshot);
+        return Assert.Single(snapshot!.Players).RoleQuestItemId;
+    }
 }

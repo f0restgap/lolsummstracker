@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.IO;
 using System.Net.Http;
 using System.Windows.Media.Imaging;
@@ -88,6 +89,42 @@ public sealed class ChampionImageService : IDisposable
                     version,
                     spellKey,
                     DataDragonUrls.SpellIcon(version, spellKey),
+                    cancellationToken).ConfigureAwait(false);
+            }
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or IOException or NotSupportedException)
+        {
+            image = null;
+        }
+
+        _memory[memoryKey] = image;
+        return image;
+    }
+
+    public async Task<BitmapSource?> GetItemIconAsync(int itemId, CancellationToken cancellationToken = default)
+    {
+        if (itemId <= 0)
+        {
+            return null;
+        }
+
+        var memoryKey = "item:" + itemId.ToString(CultureInfo.InvariantCulture);
+        if (_memory.TryGetValue(memoryKey, out var cached))
+        {
+            return cached;
+        }
+
+        BitmapSource? image = null;
+        try
+        {
+            var version = await ResolveVersionAsync(cancellationToken).ConfigureAwait(false);
+            if (version.Length > 0)
+            {
+                image = await LoadOrDownloadAsync(
+                    "items",
+                    version,
+                    itemId.ToString(CultureInfo.InvariantCulture),
+                    DataDragonUrls.ItemIcon(version, itemId),
                     cancellationToken).ConfigureAwait(false);
             }
         }

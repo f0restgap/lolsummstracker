@@ -134,4 +134,7 @@ public static class DataDragonUrls
 
     public static string SpellIcon(string version, string spellKey) =>
         $"{Base}/cdn/{version}/img/spell/{spellKey}.png";
+
+    public static string ItemIcon(string version, int itemId) =>
+        $"{Base}/cdn/{version}/img/item/{itemId}.png";
 }

@@ -29,6 +29,15 @@ public sealed record SpellUsage(
     double DurationSeconds,
     DateTimeOffset TriggeredAtUtc)
 {
+    /// <summary>The spell's base cooldown at cast, before haste and the Top quest reduction.</summary>
+    public double BaseCooldownSeconds { get; init; }
+
+    /// <summary>
+    /// Set once a Teleport that started before 10:00 is observed after the transformation, so later
+    /// recomputes keep the Unleashed cap instead of restoring the pre-transformation duration.
+    /// </summary>
+    public double? UnleashedCapBaseSeconds { get; init; }
+
     public double UpAtGameTime => StartedAtGameTime + DurationSeconds;
 
     public double RemainingSeconds(double gameTime) => Math.Max(0, UpAtGameTime - gameTime);
@@ -46,6 +55,10 @@ public sealed class CooldownEngine
 {
     private readonly Dictionary<string, SpellUsage> _usages = new(StringComparer.Ordinal);
     private readonly HashSet<string> _runeHasteMarks = new(StringComparer.Ordinal);
+    private readonly HashSet<string> _topQuestMarks = new(StringComparer.Ordinal);
+    private readonly HashSet<string> _botQuestMarks = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, int> _lastHasteBoots = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, string> _roleQuestSignatures = new(StringComparer.Ordinal);
 
     public CooldownEngine(TimeSpan? cancelDebounce = null)
     {
@@ -57,6 +70,9 @@ public sealed class CooldownEngine
     public IReadOnlyCollection<SpellUsage> Usages => _usages.Values;
 
     public bool IsRuneCheckComplete { get; private set; }
+
+    /// <summary>Role quests are available only where Summoner's Rift assigns positions.</summary>
+    public bool RoleQuestsEnabled { get; private set; }
 
     public bool IsRuneHasteMarked(string playerKey) => _runeHasteMarks.Contains(playerKey);
 
@@ -84,16 +100,151 @@ public sealed class CooldownEngine
         }
 
         var spellKey = enemy.SpellId(slot);
-        if (!BaseCooldownTable.TryGet(spellKey, out var baseSeconds))
+        if (slot == SpellSlot.Three && !RoleQuestsEnabled)
         {
             return CellClickResult.Unsupported;
         }
 
-        var haste = SummonerHasteRules.Total(enemy, IsRuneHasteMarked(enemy.Key));
-        var duration = SummonerHasteRules.EffectiveCooldown(baseSeconds, haste);
+        if (!TryResolveBaseAtCast(enemy, spellKey, gameTime, out var baseSeconds))
+        {
+            return CellClickResult.Unsupported;
+        }
 
-        _usages[key] = new SpellUsage(enemy.Key, slot, spellKey!, gameTime, duration, nowUtc);
+        var duration = SummonerHasteRules.EffectiveCooldown(baseSeconds, HasteFor(enemy));
+        if (string.Equals(spellKey, SummonerSpells.Teleport, StringComparison.Ordinal))
+        {
+            duration = TeleportCooldownRules.ApplyTopQuestReduction(duration, IsTopQuestComplete(enemy));
+        }
+
+        _usages[key] = new SpellUsage(enemy.Key, slot, spellKey!, gameTime, duration, nowUtc)
+        {
+            BaseCooldownSeconds = baseSeconds,
+        };
         return CellClickResult.Started;
+    }
+
+    private static bool TryResolveBaseAtCast(
+        PlayerState enemy,
+        string? spellKey,
+        double gameTime,
+        out double baseSeconds)
+    {
+        if (string.Equals(spellKey, SummonerSpells.Teleport, StringComparison.Ordinal))
+        {
+            baseSeconds = TeleportCooldownRules.BaseAtCast(gameTime, enemy.Level);
+            return true;
+        }
+
+        if (BaseCooldownTable.TryGet(spellKey, out baseSeconds))
+        {
+            return true;
+        }
+
+        baseSeconds = 0;
+        return false;
+    }
+
+    /// <summary>The effective summoner haste, including role-quest items and a frozen rune mark.</summary>
+    public int HasteFor(PlayerState enemy)
+    {
+        var itemIds = RoleQuestsEnabled && GamePositions.IsAssigned(enemy.Position)
+            ? RoleQuestRules.EffectiveItemIds(enemy, IsBotQuestComplete(enemy), LastBoots(enemy.Key))
+            : enemy.ItemIds;
+
+        return SummonerHasteRules.FromItems(itemIds)
+            + (IsRuneHasteMarked(enemy.Key) ? SummonerHasteRules.RuneHaste : 0);
+    }
+
+    public bool IsTopQuestReported(PlayerState enemy) =>
+        RoleQuestsEnabled && enemy.IsTop && RoleQuestRules.IsTopQuestReported(enemy);
+
+    public bool IsBotQuestReported(PlayerState enemy) =>
+        RoleQuestsEnabled && enemy.IsBottom && RoleQuestRules.IsBotQuestReported(enemy);
+
+    public bool IsTopQuestComplete(PlayerState enemy) =>
+        RoleQuestsEnabled
+        && enemy.IsTop
+        && (IsTopQuestReported(enemy) || _topQuestMarks.Contains(enemy.Key));
+
+    public bool IsBotQuestComplete(PlayerState enemy) =>
+        RoleQuestsEnabled
+        && enemy.IsBottom
+        && (IsBotQuestReported(enemy) || _botQuestMarks.Contains(enemy.Key));
+
+    private int? LastBoots(string playerKey) =>
+        _lastHasteBoots.TryGetValue(playerKey, out var itemId) ? itemId : null;
+
+    /// <summary>
+    /// Marks or unmarks the Top quest for a Top enemy holding Teleport. A reward reported by the game
+    /// wins over the mark, and a change re-derives running usages from their original start.
+    /// </summary>
+    public void SetTopQuestMark(PlayerState enemy, bool marked, double gameTime)
+    {
+        if (!RoleQuestsEnabled || !enemy.IsTop || !enemy.HasTeleport || IsTopQuestReported(enemy))
+        {
+            return;
+        }
+
+        var changed = marked
+            ? _topQuestMarks.Add(enemy.Key)
+            : _topQuestMarks.Remove(enemy.Key);
+
+        if (changed)
+        {
+            ApplyRoleQuestChange(enemy, gameTime);
+        }
+    }
+
+    /// <summary>
+    /// Marks or unmarks the Bot quest. The reward itself is boots relocation, so completion enables
+    /// the remembered-boots fallback when the role slot does not expose the boots.
+    /// </summary>
+    public void SetBotQuestMark(PlayerState enemy, bool marked, double gameTime)
+    {
+        if (!RoleQuestsEnabled || !enemy.IsBottom || IsBotQuestReported(enemy))
+        {
+            return;
+        }
+
+        var changed = marked
+            ? _botQuestMarks.Add(enemy.Key)
+            : _botQuestMarks.Remove(enemy.Key);
+
+        if (changed)
+        {
+            ApplyRoleQuestChange(enemy, gameTime);
+        }
+    }
+
+    private void ApplyRoleQuestChange(PlayerState enemy, double gameTime)
+    {
+        _roleQuestSignatures[enemy.Key] = BuildRoleQuestSignature(enemy);
+        RecomputeUsages(enemy, gameTime);
+    }
+
+    private void RefreshLastHasteBoots(PlayerState enemy)
+    {
+        if (RoleQuestRules.LastHasteBoots(enemy) is int itemId)
+        {
+            _lastHasteBoots[enemy.Key] = itemId;
+        }
+    }
+
+    private string BuildRoleQuestSignature(PlayerState enemy)
+    {
+        var itemIds = RoleQuestsEnabled && GamePositions.IsAssigned(enemy.Position)
+            ? RoleQuestRules.EffectiveItemIds(enemy, IsBotQuestComplete(enemy), LastBoots(enemy.Key))
+            : enemy.ItemIds;
+
+        return $"{IsTopQuestComplete(enemy)}|{IsBotQuestComplete(enemy)}|{string.Join(",", itemIds)}";
+    }
+
+    private void ClearRoleQuestState()
+    {
+        _topQuestMarks.Clear();
+        _botQuestMarks.Clear();
+        _lastHasteBoots.Clear();
+        _roleQuestSignatures.Clear();
     }
 
     /// <summary>
@@ -123,7 +274,8 @@ public sealed class CooldownEngine
 
     private void RecomputeUsages(PlayerState enemy, double gameTime)
     {
-        var haste = SummonerHasteRules.Total(enemy, IsRuneHasteMarked(enemy.Key));
+        var haste = HasteFor(enemy);
+        var topQuestComplete = IsTopQuestComplete(enemy);
 
         foreach (var pair in _usages.ToList())
         {
@@ -133,15 +285,33 @@ public sealed class CooldownEngine
                 continue;
             }
 
-            if (!BaseCooldownTable.TryGet(usage.SpellKey, out var baseSeconds))
+            if (!TryResolveStoredBase(usage, out var baseSeconds))
             {
                 _usages.Remove(pair.Key);
                 continue;
             }
 
+            var duration = SummonerHasteRules.EffectiveCooldown(baseSeconds, haste);
+            if (string.Equals(usage.SpellKey, SummonerSpells.Teleport, StringComparison.Ordinal))
+            {
+                duration = TeleportCooldownRules.ApplyTopQuestReduction(duration, topQuestComplete);
+            }
+
+            if (usage.UnleashedCapBaseSeconds is double capBaseSeconds)
+            {
+                var capRemaining = SummonerHasteRules.EffectiveCooldown(capBaseSeconds, haste);
+                if (string.Equals(usage.SpellKey, SummonerSpells.Teleport, StringComparison.Ordinal))
+                {
+                    capRemaining = TeleportCooldownRules.ApplyTopQuestReduction(capRemaining, topQuestComplete);
+                }
+
+                var capUpAt = TeleportCooldownRules.TransformationGameTime + capRemaining;
+                duration = Math.Min(duration, Math.Max(0, capUpAt - usage.StartedAtGameTime));
+            }
+
             var updated = usage with
             {
-                DurationSeconds = SummonerHasteRules.EffectiveCooldown(baseSeconds, haste),
+                DurationSeconds = duration,
             };
 
             if (updated.IsExpired(gameTime))
@@ -153,6 +323,17 @@ public sealed class CooldownEngine
                 _usages[pair.Key] = updated;
             }
         }
+    }
+
+    private static bool TryResolveStoredBase(SpellUsage usage, out double baseSeconds)
+    {
+        if (usage.BaseCooldownSeconds > 0)
+        {
+            baseSeconds = usage.BaseCooldownSeconds;
+            return true;
+        }
+
+        return BaseCooldownTable.TryGet(usage.SpellKey, out baseSeconds);
     }
 
     /// <summary>
@@ -170,6 +351,53 @@ public sealed class CooldownEngine
         }
 
         var gameTime = snapshot.GameTime;
+        var wasRoleQuestsEnabled = RoleQuestsEnabled;
+        RoleQuestsEnabled = RoleQuestRules.IsEnabled(snapshot.GameMode, snapshot.MapNumber);
+
+        if (!RoleQuestsEnabled)
+        {
+            _topQuestMarks.Clear();
+            _botQuestMarks.Clear();
+            _lastHasteBoots.Clear();
+
+            if (wasRoleQuestsEnabled)
+            {
+                foreach (var enemy in byKey.Values)
+                {
+                    RecomputeUsages(enemy, gameTime);
+                }
+
+                foreach (var key in _usages.Where(pair => pair.Value.Slot == SpellSlot.Three).Select(pair => pair.Key).ToList())
+                {
+                    _usages.Remove(key);
+                }
+            }
+
+            _roleQuestSignatures.Clear();
+        }
+        else
+        {
+            foreach (var enemy in byKey.Values)
+            {
+                if (!GamePositions.IsAssigned(enemy.Position))
+                {
+                    if (_roleQuestSignatures.Remove(enemy.Key))
+                    {
+                        RecomputeUsages(enemy, gameTime);
+                    }
+
+                    continue;
+                }
+
+                RefreshLastHasteBoots(enemy);
+                var signature = BuildRoleQuestSignature(enemy);
+                if (!_roleQuestSignatures.TryGetValue(enemy.Key, out var previous) || previous != signature)
+                {
+                    _roleQuestSignatures[enemy.Key] = signature;
+                    RecomputeUsages(enemy, gameTime);
+                }
+            }
+        }
 
         foreach (var pair in _usages.ToList())
         {
@@ -189,6 +417,26 @@ public sealed class CooldownEngine
                 continue;
             }
 
+            if (string.Equals(usage.SpellKey, SummonerSpells.Teleport, StringComparison.Ordinal)
+                && usage.StartedAtGameTime < TeleportCooldownRules.TransformationGameTime
+                && gameTime >= TeleportCooldownRules.TransformationGameTime
+                && usage.UnleashedCapBaseSeconds is null)
+            {
+                var capBaseSeconds = TeleportCooldownRules.UnleashedBase(enemy.Level);
+                var capRemaining = SummonerHasteRules.EffectiveCooldown(capBaseSeconds, HasteFor(enemy));
+                capRemaining = TeleportCooldownRules.ApplyTopQuestReduction(capRemaining, IsTopQuestComplete(enemy));
+
+                var capUpAt = TeleportCooldownRules.TransformationGameTime + capRemaining;
+                var cappedDuration = Math.Max(0, capUpAt - usage.StartedAtGameTime);
+                usage = usage with { UnleashedCapBaseSeconds = capBaseSeconds };
+                if (usage.DurationSeconds > cappedDuration)
+                {
+                    usage = usage with { DurationSeconds = cappedDuration };
+                }
+
+                _usages[pair.Key] = usage;
+            }
+
             if (usage.IsExpired(gameTime))
             {
                 _usages.Remove(pair.Key);
@@ -202,6 +450,17 @@ public sealed class CooldownEngine
         }
 
         _runeHasteMarks.RemoveWhere(key => !byKey.ContainsKey(key));
+        _topQuestMarks.RemoveWhere(key => !byKey.ContainsKey(key));
+        _botQuestMarks.RemoveWhere(key => !byKey.ContainsKey(key));
+        foreach (var key in _lastHasteBoots.Keys.Where(key => !byKey.ContainsKey(key)).ToList())
+        {
+            _lastHasteBoots.Remove(key);
+        }
+
+        foreach (var key in _roleQuestSignatures.Keys.Where(key => !byKey.ContainsKey(key)).ToList())
+        {
+            _roleQuestSignatures.Remove(key);
+        }
     }
 
     public void Cancel(string playerKey, SpellSlot slot) => _usages.Remove(Key(playerKey, slot));
@@ -210,6 +469,8 @@ public sealed class CooldownEngine
     {
         _usages.Clear();
         _runeHasteMarks.Clear();
+        ClearRoleQuestState();
         IsRuneCheckComplete = false;
+        RoleQuestsEnabled = false;
     }
 }

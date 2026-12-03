@@ -84,6 +84,21 @@ public sealed class AppController : IDisposable
         RaiseStateChanged();
     }
 
+    public void ToggleRoleQuest(PlayerState enemy)
+    {
+        var gameTime = _poller.Current?.GameTime ?? 0;
+        if (enemy.IsTop && enemy.HasTeleport)
+        {
+            Engine.SetTopQuestMark(enemy, !Engine.IsTopQuestComplete(enemy), gameTime);
+        }
+        else if (enemy.IsBottom)
+        {
+            Engine.SetBotQuestMark(enemy, !Engine.IsBotQuestComplete(enemy), gameTime);
+        }
+
+        RaiseStateChanged();
+    }
+
     public void CompleteRuneCheck()
     {
         Engine.CompleteRuneCheck();
