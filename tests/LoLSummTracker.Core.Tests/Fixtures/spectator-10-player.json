@@ -1,0 +1,20 @@
+{
+  "gameData": {
+    "gameMode": "CLASSIC",
+    "gameTime": 300.0,
+    "mapNumber": 11,
+    "mapName": "Map11"
+  },
+  "allPlayers": [
+    { "championName": "Ornn", "position": "TOP", "team": "ORDER", "runes": { "primaryRuneTree": { "id": 8400 }, "secondaryRuneTree": { "id": 8300 } }, "summonerSpells": { "summonerSpellOne": { "rawDisplayName": "GeneratedTip_SummonerSpell_SummonerFlash_DisplayName" }, "summonerSpellTwo": { "rawDisplayName": "GeneratedTip_SummonerSpell_SummonerTeleport_DisplayName" } } },
+    { "championName": "Nidalee", "position": "JUNGLE", "team": "ORDER", "runes": { "primaryRuneTree": { "id": 8000 }, "secondaryRuneTree": { "id": 8200 } }, "summonerSpells": { "summonerSpellOne": { "rawDisplayName": "GeneratedTip_SummonerSpell_SummonerFlash_DisplayName" }, "summonerSpellTwo": { "rawDisplayName": "GeneratedTip_SummonerSpell_SummonerSmite_DisplayName" } } },
+    { "championName": "Orianna", "position": "MIDDLE", "team": "ORDER", "runes": { "primaryRuneTree": { "id": 8200 }, "secondaryRuneTree": { "id": 8300 } }, "summonerSpells": { "summonerSpellOne": { "rawDisplayName": "GeneratedTip_SummonerSpell_SummonerFlash_DisplayName" }, "summonerSpellTwo": { "rawDisplayName": "GeneratedTip_SummonerSpell_SummonerTeleport_DisplayName" } } },
+    { "championName": "Ezreal", "position": "BOTTOM", "team": "ORDER", "runes": { "primaryRuneTree": { "id": 8000 }, "secondaryRuneTree": { "id": 8200 } }, "summonerSpells": { "summonerSpellOne": { "rawDisplayName": "GeneratedTip_SummonerSpell_SummonerFlash_DisplayName" }, "summonerSpellTwo": { "rawDisplayName": "GeneratedTip_SummonerSpell_SummonerHeal_DisplayName" } } },
+    { "championName": "Karma", "position": "UTILITY", "team": "ORDER", "runes": { "primaryRuneTree": { "id": 8200 }, "secondaryRuneTree": { "id": 8400 } }, "summonerSpells": { "summonerSpellOne": { "rawDisplayName": "GeneratedTip_SummonerSpell_SummonerFlash_DisplayName" }, "summonerSpellTwo": { "rawDisplayName": "GeneratedTip_SummonerSpell_SummonerExhaust_DisplayName" } } },
+    { "championName": "Sett", "position": "TOP", "team": "CHAOS", "runes": { "primaryRuneTree": { "id": 8000 }, "secondaryRuneTree": { "id": 8400 } }, "summonerSpells": { "summonerSpellOne": { "rawDisplayName": "GeneratedTip_SummonerSpell_SummonerFlash_DisplayName" }, "summonerSpellTwo": { "rawDisplayName": "GeneratedTip_SummonerSpell_SummonerTeleport_DisplayName" } } },
+    { "championName": "Kha'Zix", "position": "JUNGLE", "team": "CHAOS", "runes": { "primaryRuneTree": { "id": 8100 }, "secondaryRuneTree": { "id": 8300 } }, "summonerSpells": { "summonerSpellOne": { "rawDisplayName": "GeneratedTip_SummonerSpell_SummonerFlash_DisplayName" }, "summonerSpellTwo": { "rawDisplayName": "GeneratedTip_SummonerSpell_SummonerSmite_DisplayName" } } },
+    { "championName": "Sylas", "position": "MIDDLE", "team": "CHAOS", "runes": { "primaryRuneTree": { "id": 8000 }, "secondaryRuneTree": { "id": 8300 } }, "summonerSpells": { "summonerSpellOne": { "rawDisplayName": "GeneratedTip_SummonerSpell_SummonerFlash_DisplayName" }, "summonerSpellTwo": { "rawDisplayName": "GeneratedTip_SummonerSpell_SummonerIgnite_DisplayName" } } },
+    { "championName": "Kai'Sa", "position": "BOTTOM", "team": "CHAOS", "runes": { "primaryRuneTree": { "id": 8000 }, "secondaryRuneTree": { "id": 8200 } }, "summonerSpells": { "summonerSpellOne": { "rawDisplayName": "GeneratedTip_SummonerSpell_SummonerFlash_DisplayName" }, "summonerSpellTwo": { "rawDisplayName": "GeneratedTip_SummonerSpell_SummonerHeal_DisplayName" } } },
+    { "championName": "Pyke", "position": "UTILITY", "team": "CHAOS", "runes": { "primaryRuneTree": { "id": 8400 }, "secondaryRuneTree": { "id": 8300 } }, "summonerSpells": { "summonerSpellOne": { "rawDisplayName": "GeneratedTip_SummonerSpell_SummonerFlash_DisplayName" }, "summonerSpellTwo": { "rawDisplayName": "GeneratedTip_SummonerSpell_SummonerIgnite_DisplayName" } } }
+  ]
+}

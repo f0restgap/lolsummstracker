@@ -1,0 +1,9 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/LoLSummTracker.App/LoLSummTracker.App.csproj" />
+    <Project Path="src/LoLSummTracker.Core/LoLSummTracker.Core.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/LoLSummTracker.Core.Tests/LoLSummTracker.Core.Tests.csproj" />
+  </Folder>
+</Solution>
