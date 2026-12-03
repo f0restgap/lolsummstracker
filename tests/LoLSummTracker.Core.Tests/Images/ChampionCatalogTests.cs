@@ -1,0 +1,73 @@
+using LoLSummTracker.Core.Images;
+
+namespace LoLSummTracker.Core.Tests.Images;
+
+public sealed class ChampionCatalogTests
+{
+    private const string Sample = """
+    {
+      "type": "champion",
+      "version": "16.23.1",
+      "data": {
+        "Aatrox": { "id": "Aatrox", "key": "266", "name": "Aatrox" },
+        "LeeSin": { "id": "LeeSin", "key": "64", "name": "Lee Sin" },
+        "Kaisa": { "id": "Kaisa", "key": "145", "name": "Kai'Sa" },
+        "Nunu": { "id": "Nunu", "key": "20", "name": "Nunu & Willump" },
+        "Wukong": { "id": "MonkeyKing", "key": "62", "name": "Wukong" }
+      }
+    }
+    """;
+
+    [Fact]
+    public void ParsesVersionAndChampions()
+    {
+        var catalog = ChampionCatalog.FromJson(Sample);
+
+        Assert.Equal("16.23.1", catalog.Version);
+        Assert.True(catalog.Count >= 5, $"expected at least 5 name mappings, saw {catalog.Count}");
+    }
+
+    [Theory]
+    [InlineData("Lee Sin", "LeeSin")]
+    [InlineData("Kai'Sa", "Kaisa")]
+    [InlineData("Nunu & Willump", "Nunu")]
+    [InlineData("Wukong", "MonkeyKing")]
+    [InlineData("Aatrox", "Aatrox")]
+    public void ResolvesDisplayNamesToAssetKeys(string displayName, string expected)
+    {
+        Assert.Equal(expected, ChampionCatalog.FromJson(Sample).ResolveImageKey(displayName));
+    }
+
+    [Fact]
+    public void UnknownChampionFallsBackToANormalisedName()
+    {
+        Assert.Equal("BrandNewChamp", ChampionCatalog.FromJson(Sample).ResolveImageKey("Brand-New Champ"));
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("   ")]
+    [InlineData("{ not json")]
+    public void MalformedInputYieldsAnEmptyCatalog(string json)
+    {
+        Assert.Equal(0, ChampionCatalog.FromJson(json).Count);
+    }
+
+    [Fact]
+    public void EmptyCatalogStillNormalises()
+    {
+        Assert.Equal("LeeSin", ChampionCatalog.Empty.ResolveImageKey("Lee Sin"));
+        Assert.Null(ChampionCatalog.Empty.ResolveImageKey("   "));
+    }
+
+    [Fact]
+    public void ImageUrlsAreDataDragonPaths()
+    {
+        Assert.Equal(
+            "https://ddragon.leagueoflegends.com/cdn/16.23.1/img/champion/LeeSin.png",
+            DataDragonUrls.ChampionSquare("16.23.1", "LeeSin"));
+        Assert.Equal(
+            "https://ddragon.leagueoflegends.com/cdn/16.23.1/data/en_US/champion.json",
+            DataDragonUrls.ChampionData("16.23.1"));
+    }
+}

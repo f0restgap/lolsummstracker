@@ -1,0 +1,188 @@
+{
+  "activePlayer": {
+    "summonerName": "Local Player",
+    "riotId": "Local Player#EUW",
+    "level": 9
+  },
+  "allPlayers": [
+    {
+      "championName": "Garen",
+      "position": "TOP",
+      "team": "ORDER",
+      "isDead": false,
+      "level": 9,
+      "summonerName": "Local Player",
+      "riotId": "Local Player#EUW",
+      "items": [ { "itemID": 1001, "count": 1, "slot": 0 } ],
+      "runes": {
+        "keystone": { "displayName": "Conqueror", "id": 8010 },
+        "primaryRuneTree": { "displayName": "Precision", "id": 8000 },
+        "secondaryRuneTree": { "displayName": "Resolve", "id": 8400 }
+      },
+      "summonerSpells": {
+        "summonerSpellOne": { "displayName": "Flash", "rawDisplayName": "GeneratedTip_SummonerSpell_SummonerFlash_DisplayName" },
+        "summonerSpellTwo": { "displayName": "Teleport", "rawDisplayName": "GeneratedTip_SummonerSpell_SummonerTeleport_DisplayName" }
+      }
+    },
+    {
+      "championName": "Lee Sin",
+      "position": "JUNGLE",
+      "team": "ORDER",
+      "isDead": false,
+      "level": 9,
+      "items": [],
+      "runes": {
+        "keystone": { "displayName": "Conqueror", "id": 8010 },
+        "primaryRuneTree": { "displayName": "Precision", "id": 8000 },
+        "secondaryRuneTree": { "displayName": "Inspiration", "id": 8300 }
+      },
+      "summonerSpells": {
+        "summonerSpellOne": { "displayName": "Flash", "rawDisplayName": "GeneratedTip_SummonerSpell_SummonerFlash_DisplayName" },
+        "summonerSpellTwo": { "displayName": "Smite", "rawDisplayName": "GeneratedTip_SummonerSpell_SummonerSmite_DisplayName" }
+      }
+    },
+    {
+      "championName": "Ahri",
+      "position": "MIDDLE",
+      "team": "ORDER",
+      "isDead": false,
+      "level": 9,
+      "items": [],
+      "runes": {
+        "keystone": { "displayName": "Electrocute", "id": 8112 },
+        "primaryRuneTree": { "displayName": "Domination", "id": 8100 },
+        "secondaryRuneTree": { "displayName": "Sorcery", "id": 8200 }
+      },
+      "summonerSpells": {
+        "summonerSpellOne": { "displayName": "Flash", "rawDisplayName": "GeneratedTip_SummonerSpell_SummonerFlash_DisplayName" },
+        "summonerSpellTwo": { "displayName": "Ignite", "rawDisplayName": "GeneratedTip_SummonerSpell_SummonerDot_DisplayName" }
+      }
+    },
+    {
+      "championName": "Jinx",
+      "position": "BOTTOM",
+      "team": "ORDER",
+      "isDead": false,
+      "level": 9,
+      "items": [],
+      "runes": {
+        "keystone": { "displayName": "Lethal Tempo", "id": 8008 },
+        "primaryRuneTree": { "displayName": "Precision", "id": 8000 },
+        "secondaryRuneTree": { "displayName": "Sorcery", "id": 8200 }
+      },
+      "summonerSpells": {
+        "summonerSpellOne": { "displayName": "Flash", "rawDisplayName": "GeneratedTip_SummonerSpell_SummonerFlash_DisplayName" },
+        "summonerSpellTwo": { "displayName": "Heal", "rawDisplayName": "GeneratedTip_SummonerSpell_SummonerHeal_DisplayName" }
+      }
+    },
+    {
+      "championName": "Thresh",
+      "position": "UTILITY",
+      "team": "ORDER",
+      "isDead": false,
+      "level": 9,
+      "items": [],
+      "runes": {
+        "keystone": { "displayName": "Aftershock", "id": 8439 },
+        "primaryRuneTree": { "displayName": "Resolve", "id": 8400 },
+        "secondaryRuneTree": { "displayName": "Inspiration", "id": 8300 }
+      },
+      "summonerSpells": {
+        "summonerSpellOne": { "displayName": "Flash", "rawDisplayName": "GeneratedTip_SummonerSpell_SummonerFlash_DisplayName" },
+        "summonerSpellTwo": { "displayName": "Ignite", "rawDisplayName": "GeneratedTip_SummonerSpell_SummonerDot_DisplayName" }
+      }
+    },
+    {
+      "championName": "Darius",
+      "position": "TOP",
+      "team": "CHAOS",
+      "isDead": false,
+      "level": 9,
+      "items": [ { "itemID": 3158, "count": 1, "slot": 0 } ],
+      "runes": {
+        "keystone": { "displayName": "Conqueror", "id": 8010 },
+        "primaryRuneTree": { "displayName": "Precision", "id": 8000 },
+        "secondaryRuneTree": { "displayName": "Inspiration", "id": 8300 }
+      },
+      "summonerSpells": {
+        "summonerSpellOne": { "displayName": "Flash", "rawDisplayName": "GeneratedTip_SummonerSpell_SummonerFlash_DisplayName" },
+        "summonerSpellTwo": { "displayName": "Teleport", "rawDisplayName": "GeneratedTip_SummonerSpell_SummonerTeleport_DisplayName" }
+      }
+    },
+    {
+      "championName": "Vi",
+      "position": "JUNGLE",
+      "team": "CHAOS",
+      "isDead": false,
+      "level": 9,
+      "items": [],
+      "runes": {
+        "keystone": { "displayName": "Conqueror", "id": 8010 },
+        "primaryRuneTree": { "displayName": "Precision", "id": 8000 },
+        "secondaryRuneTree": { "displayName": "Domination", "id": 8100 }
+      },
+      "summonerSpells": {
+        "summonerSpellOne": { "displayName": "Flash", "rawDisplayName": "GeneratedTip_SummonerSpell_SummonerFlash_DisplayName" },
+        "summonerSpellTwo": { "displayName": "Smite", "rawDisplayName": "GeneratedTip_SummonerSpell_SummonerSmite_DisplayName" }
+      }
+    },
+    {
+      "championName": "Viktor",
+      "position": "MIDDLE",
+      "team": "CHAOS",
+      "isDead": false,
+      "level": 9,
+      "items": [],
+      "runes": {
+        "keystone": { "displayName": "Aery", "id": 8229 },
+        "primaryRuneTree": { "displayName": "Sorcery", "id": 8200 },
+        "secondaryRuneTree": { "displayName": "Inspiration", "id": 8300 }
+      },
+      "summonerSpells": {
+        "summonerSpellOne": { "displayName": "Flash", "rawDisplayName": "GeneratedTip_SummonerSpell_SummonerFlash_DisplayName" },
+        "summonerSpellTwo": { "displayName": "Cleanse", "rawDisplayName": "GeneratedTip_SummonerSpell_SummonerBoost_DisplayName" }
+      }
+    },
+    {
+      "championName": "Caitlyn",
+      "position": "BOTTOM",
+      "team": "CHAOS",
+      "isDead": false,
+      "level": 9,
+      "items": [],
+      "runes": {
+        "keystone": { "displayName": "Fleet Footwork", "id": 8021 },
+        "primaryRuneTree": { "displayName": "Precision", "id": 8000 },
+        "secondaryRuneTree": { "displayName": "Sorcery", "id": 8200 }
+      },
+      "summonerSpells": {
+        "summonerSpellOne": { "displayName": "Flash", "rawDisplayName": "GeneratedTip_SummonerSpell_SummonerFlash_DisplayName" },
+        "summonerSpellTwo": { "displayName": "Heal", "rawDisplayName": "GeneratedTip_SummonerSpell_SummonerHeal_DisplayName" }
+      }
+    },
+    {
+      "championName": "Lulu",
+      "position": "BOTTOM",
+      "team": "CHAOS",
+      "isDead": false,
+      "level": 9,
+      "items": [],
+      "runes": {
+        "keystone": { "displayName": "Guardian", "id": 8465 },
+        "primaryRuneTree": { "displayName": "Resolve", "id": 8400 },
+        "secondaryRuneTree": { "displayName": "Sorcery", "id": 8200 }
+      },
+      "summonerSpells": {
+        "summonerSpellOne": { "displayName": "Flash", "rawDisplayName": "GeneratedTip_SummonerSpell_SummonerFlash_DisplayName" },
+        "summonerSpellTwo": { "displayName": "Exhaust", "rawDisplayName": "GeneratedTip_SummonerSpell_SummonerExhaust_DisplayName" }
+      }
+    }
+  ],
+  "gameData": {
+    "gameMode": "CLASSIC",
+    "gameTime": 640.0,
+    "mapName": "Map11",
+    "mapNumber": 11,
+    "mapTerrain": "Default"
+  }
+}
