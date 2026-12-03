@@ -31,7 +31,7 @@ public sealed class ChampionImageService : IDisposable
             ? new HttpClient { Timeout = TimeSpan.FromSeconds(10) }
             : new HttpClient(handler, disposeHandler: true);
 
-        _http.DefaultRequestHeaders.UserAgent.ParseAdd("LoLSummTracker/1.0 (personal use)");
+        _http.DefaultRequestHeaders.UserAgent.ParseAdd("Gankable/1.0 (personal use)");
     }
 
     public async Task<BitmapSource?> GetAsync(string championName, CancellationToken cancellationToken = default)

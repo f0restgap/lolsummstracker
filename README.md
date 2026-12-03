@@ -1,8 +1,9 @@
-# LoL Summ Tracker
+# Gankable
 
 A personal-use Windows overlay that tracks enemy **summoner spell cooldowns** and shows live,
 accurately adjusted remaining time over the game — including summoner haste from the enemy's items,
-confirmed runes, and Summoner's Rift role-quest rewards.
+confirmed runes, and Summoner's Rift role-quest rewards. It shows you who is gankable while their
+summoner spells are down.
 
 ## Requirements
 
@@ -18,6 +19,9 @@ dotnet build
 dotnet run --project src/LoLSummTracker.App
 dotnet test
 ```
+
+The built executable is `Gankable.exe`; the project folders and the
+`%APPDATA%\LoLSummTracker` settings path keep their internal names for compatibility.
 
 The application has no main window: it lives in the tray. The overlay appears by itself when a
 Summoner's Rift match starts and disappears when the match ends.
@@ -200,6 +204,6 @@ keys and no telemetry.
 
 ## Legal
 
-LoL Summ Tracker isn't endorsed by Riot Games and doesn't reflect the views or opinions of Riot
-Games or anyone officially involved in producing or managing Riot Games properties. Riot Games, and
-all associated properties are trademarks or registered trademarks of Riot Games, Inc.
+Gankable isn't endorsed by Riot Games and doesn't reflect the views or opinions of Riot Games or
+anyone officially involved in producing or managing Riot Games properties. Riot Games, and all
+associated properties are trademarks or registered trademarks of Riot Games, Inc.

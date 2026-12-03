@@ -11,6 +11,7 @@
 
   <ItemGroup>
     <Resource Include="Assets\CosmicInsight.png" />
+    <Resource Include="Assets\AppIcon.ico" />
   </ItemGroup>
 
   <PropertyGroup>
@@ -20,6 +21,13 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <UseWPF>true</UseWPF>
     <UseWindowsForms>true</UseWindowsForms>
+    <AssemblyName>Gankable</AssemblyName>
+    <ApplicationIcon>Assets\AppIcon.ico</ApplicationIcon>
+    <Product>Gankable</Product>
+    <AssemblyTitle>Gankable</AssemblyTitle>
+    <Description>Enemy summoner spell cooldown overlay for League of Legends</Description>
+    <Company>f0restgap</Company>
+    <Version>1.0.0</Version>
   </PropertyGroup>
 
 </Project>

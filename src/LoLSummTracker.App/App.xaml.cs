@@ -1,4 +1,5 @@
 using System.Drawing;
+using System.IO;
 using System.Windows.Forms;
 using LoLSummTracker.App.Interop;
 using LoLSummTracker.App.Ui;
@@ -16,6 +17,7 @@ public partial class App : Application
     private OverlayWindow? _overlay;
     private ChampionImageService? _images;
     private NotifyIcon? _tray;
+    private Icon? _trayIcon;
     private bool _overlayVisible;
     private bool _borderlessHintShown;
 
@@ -42,7 +44,7 @@ public partial class App : Application
         DispatcherUnhandledException += (_, args) =>
         {
             DiagnosticsLog.Write($"UNHANDLED (dispatcher): {args.Exception}");
-            _tray?.ShowBalloonTip(5000, "LoL Summ Tracker", "A UI error was caught and logged; the app kept running.", ToolTipIcon.Warning);
+            _tray?.ShowBalloonTip(5000, "Gankable", "A UI error was caught and logged; the app kept running.", ToolTipIcon.Warning);
             args.Handled = true;
         };
 
@@ -73,7 +75,7 @@ public partial class App : Application
         _overlay = overlay;
 
         controller.StateChanged += (_, _) => UpdateOverlayVisibility();
-        controller.Notice += (_, text) => _tray?.ShowBalloonTip(1500, "LoL Summ Tracker", text, ToolTipIcon.Info);
+        controller.Notice += (_, text) => _tray?.ShowBalloonTip(1500, "Gankable", text, ToolTipIcon.Info);
 
         _tray = CreateTray();
 
@@ -91,6 +93,9 @@ public partial class App : Application
             _tray.Dispose();
         }
 
+        _trayIcon?.Dispose();
+        _trayIcon = null;
+
         base.OnExit(e);
     }
 
@@ -105,10 +110,11 @@ public partial class App : Application
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add("Exit", null, (_, _) => Shutdown());
 
+        _trayIcon = LoadAppIcon();
         var tray = new NotifyIcon
         {
-            Icon = SystemIcons.Application,
-            Text = UseMockData ? "LoL Summ Tracker (MOCK data)" : "LoL Summ Tracker",
+            Icon = _trayIcon,
+            Text = UseMockData ? "Gankable (MOCK data)" : "Gankable",
             Visible = true,
             ContextMenuStrip = menu,
         };
@@ -117,12 +123,32 @@ public partial class App : Application
 
         if (UseMockData)
         {
-            tray.ShowBalloonTip(4000, "LoL Summ Tracker",
+            tray.ShowBalloonTip(4000, "Gankable",
                 "Running with MOCK data: a fixed practice roster, not your real match.",
                 ToolTipIcon.Warning);
         }
 
         return tray;
+    }
+
+    private static Icon LoadAppIcon()
+    {
+        try
+        {
+            var resource = Application.GetResourceStream(new Uri("pack://application:,,,/Assets/AppIcon.ico"));
+            if (resource is not null)
+            {
+                using var stream = resource.Stream;
+                using var icon = new Icon(stream);
+                return (Icon)icon.Clone();
+            }
+        }
+        catch (Exception ex) when (ex is IOException or ArgumentException or NotSupportedException or InvalidOperationException)
+        {
+            DiagnosticsLog.Write($"app icon load failed: {ex.Message}");
+        }
+
+        return (Icon)SystemIcons.Application.Clone();
     }
 
     private void UpdateOverlayVisibility()
@@ -146,7 +172,7 @@ public partial class App : Application
             if (!_borderlessHintShown)
             {
                 _borderlessHintShown = true;
-                _tray?.ShowBalloonTip(6000, "LoL Summ Tracker",
+                _tray?.ShowBalloonTip(6000, "Gankable",
                     "Overlay is up. If the game hides it, switch the game to Borderless or Windowed — exclusive fullscreen draws above any overlay.",
                     ToolTipIcon.Info);
             }
@@ -202,14 +228,14 @@ public partial class App : Application
     private void ShowAbout()
     {
         var body =
-            "LoL Summ Tracker\n\n" +
+            "Gankable\n\n" +
             RiotNotice.Scope + "\n\n" +
             RiotNotice.Disclaimer + "\n\n" +
             $"Base cooldown data: Data Dragon {Core.Game.BaseCooldownTable.GameVersion}\n" +
             $"Cancel debounce: {_controller?.Settings.CancelDebounceMs} ms\n" +
             $"Data source: {(UseMockData ? "MOCK roster (--mock)" : "game client (127.0.0.1:2999)")}";
 
-        InfoWindow.Create("About LoL Summ Tracker", body).ShowDialog();
+        InfoWindow.Create("About Gankable", body).ShowDialog();
     }
 }
 
