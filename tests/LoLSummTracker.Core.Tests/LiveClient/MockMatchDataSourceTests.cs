@@ -35,16 +35,16 @@ public sealed class MockMatchDataSourceTests
     }
 
     [Fact]
-    public async Task EnemiesCoverBothHasteSourcesAndNoHaste()
+    public async Task EnemiesCoverItemHasteAndNoHaste()
     {
         var source = new MockMatchDataSource(elapsedSeconds: () => 0);
         var roster = RosterResolver.Resolve((await source.GetSnapshotAsync())!);
 
-        var haste = roster.Enemies.Select(SummonerHasteRules.Total).ToList();
+        // Rune haste is a manual per-match mark, so unmarked mock enemies show only item haste.
+        var haste = roster.Enemies.Select(enemy => SummonerHasteRules.Total(enemy, runeHasteMarked: false)).ToList();
 
         Assert.Contains(0, haste);
         Assert.Contains(10, haste);
-        Assert.Contains(18, haste);
     }
 
     [Fact]

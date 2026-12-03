@@ -75,6 +75,30 @@ public sealed class AppController : IDisposable
         return result;
     }
 
+    public void ToggleRuneHaste(PlayerState enemy)
+    {
+        var gameTime = _poller.Current?.GameTime ?? 0;
+        Engine.SetRuneHasteMark(enemy, !Engine.IsRuneHasteMarked(enemy.Key), gameTime);
+        RaiseStateChanged();
+    }
+
+    public void CompleteRuneCheck()
+    {
+        Engine.CompleteRuneCheck();
+        RaiseStateChanged();
+    }
+
+    public void ReopenRuneCheck()
+    {
+        if (Status != MatchStatus.InMatch || _enemies.Count == 0)
+        {
+            return;
+        }
+
+        Engine.ReopenRuneCheck();
+        RaiseStateChanged();
+    }
+
     public void UpdateCancelDebounce(int milliseconds)
     {
         Settings.CancelDebounceMs = milliseconds;

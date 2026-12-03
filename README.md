@@ -2,7 +2,7 @@
 
 A personal-use Windows overlay that tracks enemy **summoner spell cooldowns** and shows live,
 accurately adjusted remaining time over the game — including summoner haste from the enemy's items
-and runes, which a manual stopwatch cannot know.
+and, when you confirm it during the rune check, their runes.
 
 ## Requirements
 
@@ -31,12 +31,17 @@ against a fixed mock roster:
 dotnet run --project src/LoLSummTracker.App -- --mock
 ```
 
-The tray icon and the About panel both say when mock data is in use.
+The tray icon and the About panel both say when mock data is in use. The mock overlay starts in the
+rune-check phase, so you can mark a row and see the shortened timer without a real match.
 
 | Action | How |
 | --- | --- |
 | Start a cooldown | Left-click the spell cell for that enemy and spell |
 | Cancel a cooldown | Click the same cell again after the cancel debounce (default 1000 ms) |
+| Mark rune haste | Left-click the Cosmic Insight icon at the end of the enemy's row during the rune check |
+| Correct a rune mark | Click the icon again while the rune check is still open |
+| Finish the rune check | Click **DONE** in the overlay header; marks freeze for the match |
+| Reopen the rune check | Tray icon → **Rune check…** |
 | Change settings | Tray icon → **Settings…** (debounce) |
 | Inspect what the game reported | Tray icon → **Match data…** |
 | Move the overlay | Drag the `≡` grip; the position persists |
@@ -65,12 +70,17 @@ effective = base / (1 + summonerHaste / 100)
 | Source | Haste | How it is known |
 | --- | --- | --- |
 | Ionian Boots of Lucidity | +10 | Read exactly from the enemy's items |
-| Cosmic Insight | +18 | **Inferred** from the Inspiration rune tree being present |
+| Cosmic Insight | +18 | **Marked by you** during the per-match rune check |
 
 The game's local API exposes only the keystone and the two rune trees for other players — never
-their minor runes — and no endpoint returns a computed summoner spell cooldown. Cosmic Insight is
-therefore inferred, which can overstate haste for enemies who took a different Inspiration minor.
-That error makes a timer run *early* rather than late.
+their minor runes — and no endpoint returns a computed summoner spell cooldown. Rune haste is
+therefore never guessed. Every supported match starts a short **rune check** phase: press Tab,
+compare each enemy's summoner spell cooldown with the base value, click the Cosmic Insight icon for
+enemies whose cooldown is shorter, then click **DONE**. Completing the check freezes the marks for the
+match; use Tray → **Rune check…** if you need to reopen it.
+
+A forgotten mark, or pressing **DONE** too early, leaves that enemy on the base cooldown, so the
+timer runs *late* by up to ~46 s on Flash. That is deliberate: a confirmed value beats a guess.
 
 Tracking covers modes whose cooldowns this build actually knows. Modes are matched by the game mode
 and map pair, not by assuming Summoner's Rift:
@@ -95,9 +105,11 @@ file each:
    official Data Dragon file for the new patch:
    `https://ddragon.leagueoflegends.com/cdn/<version>/data/en_US/summoner.json`
    (`cooldownBurn` per spell, `CLASSIC` mode only). Update the values and `GameVersion`.
-2. `src/LoLSummTracker.Core/Game/SummonerHasteRules.cs` — item ids and haste values. Check the item
-   description in `https://ddragon.leagueoflegends.com/cdn/<version>/data/en_US/item.json` and the
-   rune text in `.../runesReforged.json`.
+2. `src/LoLSummTracker.Core/Game/SummonerHasteRules.cs` — item ids, their haste values, and the
+   standard rune-haste value. Check the item descriptions in
+   `https://ddragon.leagueoflegends.com/cdn/<version>/data/en_US/item.json` and the Cosmic Insight
+   text in `.../runesReforged.json`. If an upgraded or variant haste item appears under a new id,
+   add it here or it will not be counted.
 
 Then:
 

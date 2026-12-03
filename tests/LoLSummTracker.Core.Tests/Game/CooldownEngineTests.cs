@@ -66,34 +66,168 @@ public sealed class CooldownEngineTests
         Assert.Equal(300d / 1.10, Assert.Single(engine.Usages).DurationSeconds, 3);
     }
 
-    [Fact]
-    public void CosmicInsightAloneShortensTheCooldown()
+    [Theory]
+    [InlineData(8300, 8400)]
+    [InlineData(8000, 8300)]
+    public void InspirationTreesAloneNoLongerAddHaste(int primaryTree, int secondaryTree)
     {
         var engine = new CooldownEngine();
 
-        engine.Click(Enemy(primaryTree: 8100, secondaryTree: 8300), SpellSlot.One, 100, T0);
+        engine.Click(Enemy(primaryTree: primaryTree, secondaryTree: secondaryTree), SpellSlot.One, 100, T0);
+
+        Assert.Equal(300d, Assert.Single(engine.Usages).DurationSeconds, 3);
+    }
+
+    [Fact]
+    public void MarkedRuneHasteShortensTheCooldown()
+    {
+        var engine = new CooldownEngine();
+        var enemy = Enemy();
+
+        engine.SetRuneHasteMark(enemy, true, 100);
+        engine.Click(enemy, SpellSlot.One, 100, T0);
 
         Assert.Equal(300d / 1.18, Assert.Single(engine.Usages).DurationSeconds, 3);
     }
 
     [Fact]
-    public void InspirationAsPrimaryTreeAlsoCounts()
+    public void BootsAndMarkedRuneHasteStack()
     {
         var engine = new CooldownEngine();
+        var enemy = Enemy(items: new[] { 3158 });
 
-        engine.Click(Enemy(primaryTree: 8300, secondaryTree: 8400), SpellSlot.One, 100, T0);
-
-        Assert.Equal(300d / 1.18, Assert.Single(engine.Usages).DurationSeconds, 3);
-    }
-
-    [Fact]
-    public void BootsAndCosmicInsightStack()
-    {
-        var engine = new CooldownEngine();
-
-        engine.Click(Enemy(items: new[] { 3158 }, secondaryTree: 8300), SpellSlot.One, 100, T0);
+        engine.SetRuneHasteMark(enemy, true, 100);
+        engine.Click(enemy, SpellSlot.One, 100, T0);
 
         Assert.Equal(300d / 1.28, Assert.Single(engine.Usages).DurationSeconds, 3);
+    }
+
+    [Fact]
+    public void MarkAppliesToBothSpellSlots()
+    {
+        var engine = new CooldownEngine();
+        var enemy = Enemy();
+
+        engine.SetRuneHasteMark(enemy, true, 100);
+        engine.Click(enemy, SpellSlot.One, 100, T0);
+        engine.Click(enemy, SpellSlot.Two, 100, T0);
+
+        Assert.All(engine.Usages, usage => Assert.Equal(300d / 1.18, usage.DurationSeconds, 3));
+    }
+
+    [Fact]
+    public void MarkingRecomputesRunningCooldownFromItsStart()
+    {
+        var engine = new CooldownEngine();
+        var enemy = Enemy();
+        engine.Click(enemy, SpellSlot.One, 100, T0);
+
+        engine.SetRuneHasteMark(enemy, true, 150);
+
+        var usage = Assert.Single(engine.Usages);
+        Assert.Equal(100d, usage.StartedAtGameTime, 3);
+        Assert.Equal(300d / 1.18, usage.DurationSeconds, 3);
+        Assert.Equal(300d / 1.18 - 50, usage.RemainingSeconds(150), 3);
+    }
+
+    [Fact]
+    public void UnmarkingRestoresItemOnlyDuration()
+    {
+        var engine = new CooldownEngine();
+        var enemy = Enemy(items: new[] { 3158 });
+        engine.SetRuneHasteMark(enemy, true, 100);
+        engine.Click(enemy, SpellSlot.One, 100, T0);
+
+        engine.SetRuneHasteMark(enemy, false, 150);
+
+        Assert.Equal(300d / 1.10, Assert.Single(engine.Usages).DurationSeconds, 3);
+    }
+
+    [Fact]
+    public void RecalculationCanExpireACooldownImmediately()
+    {
+        var engine = new CooldownEngine();
+        var enemy = Enemy();
+        engine.Click(enemy, SpellSlot.One, 100, T0);
+
+        // Base up-time is 400; the marked up-time (~354.2) is already past at 360.
+        engine.SetRuneHasteMark(enemy, true, 360);
+
+        Assert.Empty(engine.Usages);
+    }
+
+    [Fact]
+    public void CompletingTheCheckPhaseFreezesMarks()
+    {
+        var engine = new CooldownEngine();
+        var enemy = Enemy();
+        engine.SetRuneHasteMark(enemy, true, 100);
+        engine.CompleteRuneCheck();
+
+        engine.SetRuneHasteMark(enemy, false, 150);
+        engine.Click(enemy, SpellSlot.One, 150, T0);
+
+        Assert.True(engine.IsRuneHasteMarked(enemy.Key));
+        Assert.Equal(300d / 1.18, Assert.Single(engine.Usages).DurationSeconds, 3);
+    }
+
+    [Fact]
+    public void ReopeningTheCheckPhaseAllowsMarkChanges()
+    {
+        var engine = new CooldownEngine();
+        var enemy = Enemy();
+        engine.SetRuneHasteMark(enemy, true, 100);
+        engine.CompleteRuneCheck();
+
+        engine.ReopenRuneCheck();
+        engine.SetRuneHasteMark(enemy, false, 150);
+        engine.Click(enemy, SpellSlot.One, 150, T0);
+
+        Assert.False(engine.IsRuneHasteMarked(enemy.Key));
+        Assert.Equal(300d, Assert.Single(engine.Usages).DurationSeconds, 3);
+    }
+
+    [Fact]
+    public void AChangeAfterReopeningRecomputesRunningCooldown()
+    {
+        var engine = new CooldownEngine();
+        var enemy = Enemy();
+        engine.SetRuneHasteMark(enemy, true, 100);
+        engine.Click(enemy, SpellSlot.One, 100, T0);
+        engine.CompleteRuneCheck();
+
+        engine.ReopenRuneCheck();
+        engine.SetRuneHasteMark(enemy, false, 150);
+
+        var usage = Assert.Single(engine.Usages);
+        Assert.Equal(100d, usage.StartedAtGameTime, 3);
+        Assert.Equal(300d, usage.DurationSeconds, 3);
+    }
+
+    [Fact]
+    public void ClearResetsMarksAndTheCheckPhase()
+    {
+        var engine = new CooldownEngine();
+        var enemy = Enemy();
+        engine.SetRuneHasteMark(enemy, true, 100);
+        engine.CompleteRuneCheck();
+
+        engine.Clear();
+
+        Assert.False(engine.IsRuneHasteMarked(enemy.Key));
+        Assert.False(engine.IsRuneCheckComplete);
+    }
+
+    [Fact]
+    public void MarksArePrunedWhenTheEnemyLeavesTheRoster()
+    {
+        var engine = new CooldownEngine();
+        var enemy = Enemy();
+        engine.SetRuneHasteMark(enemy, true, 100);
+
+        engine.Reconcile(Snapshot(110), Array.Empty<PlayerState>());
+
+        Assert.False(engine.IsRuneHasteMarked(enemy.Key));
     }
 
     [Fact]

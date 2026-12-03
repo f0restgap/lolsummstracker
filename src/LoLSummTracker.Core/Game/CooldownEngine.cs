@@ -45,6 +45,7 @@ public sealed record SpellUsage(
 public sealed class CooldownEngine
 {
     private readonly Dictionary<string, SpellUsage> _usages = new(StringComparer.Ordinal);
+    private readonly HashSet<string> _runeHasteMarks = new(StringComparer.Ordinal);
 
     public CooldownEngine(TimeSpan? cancelDebounce = null)
     {
@@ -54,6 +55,10 @@ public sealed class CooldownEngine
     public TimeSpan CancelDebounce { get; set; }
 
     public IReadOnlyCollection<SpellUsage> Usages => _usages.Values;
+
+    public bool IsRuneCheckComplete { get; private set; }
+
+    public bool IsRuneHasteMarked(string playerKey) => _runeHasteMarks.Contains(playerKey);
 
     public static string Key(string playerKey, SpellSlot slot) => $"{playerKey}|{slot}";
 
@@ -84,11 +89,70 @@ public sealed class CooldownEngine
             return CellClickResult.Unsupported;
         }
 
-        var haste = SummonerHasteRules.Total(enemy);
+        var haste = SummonerHasteRules.Total(enemy, IsRuneHasteMarked(enemy.Key));
         var duration = SummonerHasteRules.EffectiveCooldown(baseSeconds, haste);
 
         _usages[key] = new SpellUsage(enemy.Key, slot, spellKey!, gameTime, duration, nowUtc);
         return CellClickResult.Started;
+    }
+
+    /// <summary>
+    /// Marks or unmarks an enemy's rune haste for the current match. Ignored once the rune check is
+    /// complete; a change re-derives every running usage of that enemy from its original start.
+    /// </summary>
+    public void SetRuneHasteMark(PlayerState enemy, bool marked, double gameTime)
+    {
+        if (IsRuneCheckComplete)
+        {
+            return;
+        }
+
+        var changed = marked
+            ? _runeHasteMarks.Add(enemy.Key)
+            : _runeHasteMarks.Remove(enemy.Key);
+
+        if (changed)
+        {
+            RecomputeUsages(enemy, gameTime);
+        }
+    }
+
+    public void CompleteRuneCheck() => IsRuneCheckComplete = true;
+
+    public void ReopenRuneCheck() => IsRuneCheckComplete = false;
+
+    private void RecomputeUsages(PlayerState enemy, double gameTime)
+    {
+        var haste = SummonerHasteRules.Total(enemy, IsRuneHasteMarked(enemy.Key));
+
+        foreach (var pair in _usages.ToList())
+        {
+            var usage = pair.Value;
+            if (!string.Equals(usage.PlayerKey, enemy.Key, StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            if (!BaseCooldownTable.TryGet(usage.SpellKey, out var baseSeconds))
+            {
+                _usages.Remove(pair.Key);
+                continue;
+            }
+
+            var updated = usage with
+            {
+                DurationSeconds = SummonerHasteRules.EffectiveCooldown(baseSeconds, haste),
+            };
+
+            if (updated.IsExpired(gameTime))
+            {
+                _usages.Remove(pair.Key);
+            }
+            else
+            {
+                _usages[pair.Key] = updated;
+            }
+        }
     }
 
     /// <summary>
@@ -136,9 +200,16 @@ public sealed class CooldownEngine
                 _usages[pair.Key] = usage.Reanchor(gameTime);
             }
         }
+
+        _runeHasteMarks.RemoveWhere(key => !byKey.ContainsKey(key));
     }
 
     public void Cancel(string playerKey, SpellSlot slot) => _usages.Remove(Key(playerKey, slot));
 
-    public void Clear() => _usages.Clear();
+    public void Clear()
+    {
+        _usages.Clear();
+        _runeHasteMarks.Clear();
+        IsRuneCheckComplete = false;
+    }
 }

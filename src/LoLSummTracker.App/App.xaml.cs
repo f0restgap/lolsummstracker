@@ -98,6 +98,7 @@ public partial class App : Application
     {
         var menu = new ContextMenuStrip();
         menu.Items.Add("Show overlay", null, (_, _) => ForceShowOverlay());
+        menu.Items.Add("Rune check…", null, (_, _) => ReopenRuneCheck());
         menu.Items.Add("Settings…", null, (_, _) => ShowSettings());
         menu.Items.Add(UseMockData ? "Match data (MOCK)…" : "Match data…", null, (_, _) => ShowMatchData());
         menu.Items.Add("About…", null, (_, _) => ShowAbout());
@@ -165,6 +166,11 @@ public partial class App : Application
 
         _overlayVisible = true;
         _overlay.ShowWithoutActivation();
+    }
+
+    private void ReopenRuneCheck()
+    {
+        _controller?.ReopenRuneCheck();
     }
 
     private void ShowSettings()

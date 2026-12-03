@@ -19,9 +19,13 @@ public sealed record EnemyRowView(
     string PlayerKey,
     string ChampionName,
     CellView One,
-    CellView Two);
+    CellView Two,
+    bool RuneHasteMarked);
 
-public sealed record OverlayView(IReadOnlyList<EnemyRowView> Rows, bool ShowRows);
+public sealed record OverlayView(
+    IReadOnlyList<EnemyRowView> Rows,
+    bool ShowRows,
+    bool RuneCheckActive);
 
 /// <summary>
 /// Turns engine state into exactly what the overlay shows, so the rendering rules are verifiable
@@ -37,7 +41,7 @@ public static class OverlayPresenter
     {
         if (status != MatchStatus.InMatch || enemies.Count == 0)
         {
-            return new OverlayView(Array.Empty<EnemyRowView>(), false);
+            return new OverlayView(Array.Empty<EnemyRowView>(), false, false);
         }
 
         var rows = enemies
@@ -45,10 +49,11 @@ public static class OverlayPresenter
                 enemy.Key,
                 enemy.ChampionName,
                 BuildCell(enemy, SpellSlot.One, engine, gameTime),
-                BuildCell(enemy, SpellSlot.Two, engine, gameTime)))
+                BuildCell(enemy, SpellSlot.Two, engine, gameTime),
+                engine.IsRuneHasteMarked(enemy.Key)))
             .ToList();
 
-        return new OverlayView(rows, true);
+        return new OverlayView(rows, true, !engine.IsRuneCheckComplete);
     }
 
     private static CellView BuildCell(PlayerState enemy, SpellSlot slot, CooldownEngine engine, double gameTime)

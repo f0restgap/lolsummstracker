@@ -141,6 +141,88 @@ public sealed class OverlayPresenterTests
         Assert.Equal(5, view.Rows.Count);
     }
 
+    [Fact]
+    public void RuneCheckPhaseAndMarksAreExposed()
+    {
+        var enemies = FiveEnemies();
+        var engine = new CooldownEngine();
+        engine.SetRuneHasteMark(enemies[2], true, 100);
+
+        var view = OverlayPresenter.Build(enemies, engine, 100, MatchStatus.InMatch);
+
+        Assert.True(view.RuneCheckActive);
+        Assert.True(view.Rows[2].RuneHasteMarked);
+        Assert.False(view.Rows[1].RuneHasteMarked);
+    }
+
+    [Fact]
+    public void CompletedPhaseStillExposesMarks()
+    {
+        var enemies = FiveEnemies();
+        var engine = new CooldownEngine();
+        engine.SetRuneHasteMark(enemies[2], true, 100);
+        engine.CompleteRuneCheck();
+
+        var view = OverlayPresenter.Build(enemies, engine, 100, MatchStatus.InMatch);
+
+        Assert.False(view.RuneCheckActive);
+        Assert.True(view.Rows[2].RuneHasteMarked);
+    }
+
+    [Fact]
+    public void ReopeningThePhaseMakesItActiveAgain()
+    {
+        var engine = new CooldownEngine();
+        engine.CompleteRuneCheck();
+        engine.ReopenRuneCheck();
+
+        var view = OverlayPresenter.Build(FiveEnemies(), engine, 100, MatchStatus.InMatch);
+
+        Assert.True(view.RuneCheckActive);
+    }
+
+    [Fact]
+    public void MockRosterRuneCheckFlowAdjustsTimersAndRetiresControls()
+    {
+        var snapshot = MockMatchDataSource.BuildSnapshot(100);
+        var enemies = RosterResolver.Resolve(snapshot).Enemies;
+        var engine = new CooldownEngine();
+        var viktor = enemies.Single(enemy => enemy.ChampionName == "Viktor");
+
+        engine.Click(viktor, SpellSlot.One, 100, T0);
+        var duringCheck = OverlayPresenter.Build(enemies, engine, 100, MatchStatus.InMatch);
+        Assert.True(duringCheck.RuneCheckActive);
+        Assert.Equal("5:00", duringCheck.Rows.Single(r => r.PlayerKey == viktor.Key).One.TimeText);
+
+        engine.SetRuneHasteMark(viktor, true, 100);
+        var marked = OverlayPresenter.Build(enemies, engine, 100, MatchStatus.InMatch);
+        var markedRow = marked.Rows.Single(r => r.PlayerKey == viktor.Key);
+        Assert.True(markedRow.RuneHasteMarked);
+        Assert.Equal("4:15", markedRow.One.TimeText);
+
+        engine.CompleteRuneCheck();
+        var complete = OverlayPresenter.Build(enemies, engine, 100, MatchStatus.InMatch);
+        Assert.False(complete.RuneCheckActive);
+        Assert.True(complete.Rows.Single(r => r.PlayerKey == viktor.Key).RuneHasteMarked);
+
+        engine.ReopenRuneCheck();
+        Assert.True(OverlayPresenter.Build(enemies, engine, 100, MatchStatus.InMatch).RuneCheckActive);
+    }
+
+    [Fact]
+    public void InspirationTreeAloneDoesNotMarkAnEnemy()
+    {
+        var enemy = new PlayerState(
+            "Lulu", "UTILITY", "CHAOS", false, 9, Array.Empty<int>(),
+            new RuneSelection(8214, 8300, 8400),
+            SummonerSpells.Flash, SummonerSpells.Exhaust, null, null);
+
+        var view = OverlayPresenter.Build(new[] { enemy }, new CooldownEngine(), 100, MatchStatus.InMatch);
+
+        Assert.True(view.RuneCheckActive);
+        Assert.False(view.Rows[0].RuneHasteMarked);
+    }
+
     [Theory]
     [InlineData(0d, "0:00")]
     [InlineData(59.2d, "1:00")]

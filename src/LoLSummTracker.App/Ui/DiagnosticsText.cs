@@ -40,7 +40,7 @@ public static class DiagnosticsText
         foreach (var player in snapshot.Players)
         {
             var mark = controller.Enemies.Any(e => e.Key == player.Key) ? "ENEMY" : "     ";
-            var haste = SummonerHasteRules.Total(player);
+            var haste = SummonerHasteRules.Total(player, controller.Engine.IsRuneHasteMarked(player.Key));
             builder.AppendLine(
                 $"{mark} {player.Team,-5} {player.ChampionName,-14} {player.Position,-8} " +
                 $"{player.SpellOneId ?? "?"} / {player.SpellTwoId ?? "?"}  haste={haste}  items=[{string.Join(",", player.ItemIds)}]");
