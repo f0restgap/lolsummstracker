@@ -8,7 +8,8 @@ summoner spells are down.
 ## Requirements
 
 - Windows 10/11
-- .NET 11 SDK (`dotnet --version` should report 11.x)
+- .NET 11 SDK (`dotnet --version` should report 11.x) to build from source; the published build needs no
+  .NET install
 - League of Legends running in **Borderless** or **Windowed** mode. Exclusive fullscreen paints above
   every other window; the app says so once per session.
 
@@ -25,6 +26,24 @@ The built executable is `Gankable.exe`; the project folders and the
 
 The application has no main window: it lives in the tray. The overlay appears by itself when a
 Summoner's Rift match starts and disappears when the match ends.
+
+## Release build
+
+```powershell
+dotnet publish src/LoLSummTracker.App -c Release -r win-x64 --self-contained true `
+  -p:PublishSingleFile=true -p:IncludeAllContentForSelfExtract=true `
+  -p:EnableCompressionInSingleFile=true -p:PublishReadyToRun=true `
+  -p:DebugType=none -p:SatelliteResourceLanguages=en `
+  -o dist/Gankable-1.0.0-win-x64-single
+```
+
+This produces a single ~76 MB `Gankable.exe` that runs on a machine with no .NET installed. On first
+launch it extracts the runtime to `%TEMP%\.net\Gankable` (about 165 MB); later launches reuse that
+extraction and start in under a second.
+
+`IncludeAllContentForSelfExtract` is required, not optional: WPF's `DirectWriteForwarder.dll` fails to
+load from the in-memory single-file bundle, so a plain `PublishSingleFile` build crashes on startup with
+`BadImageFormatException`. `dist/` is ignored by git.
 
 ## Using it
 
