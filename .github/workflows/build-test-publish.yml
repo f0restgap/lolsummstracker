@@ -1,0 +1,67 @@
+name: Build, test, and publish
+
+on:
+  pull_request:
+    branches: [master]
+  push:
+    branches: [master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-test-publish-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-test-publish:
+    runs-on: windows-latest
+    timeout-minutes: 5
+    env:
+      DOTNET_NOLOGO: true
+      DOTNET_CLI_TELEMETRY_OPTOUT: true
+      PUBLISH_DIR: ${{ runner.temp }}\Gankable-win-x64-single
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up .NET 11
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 11.0.x
+
+      - name: Test solution
+        run: dotnet test LoLSummTracker.slnx --configuration Release
+
+      - name: Publish self-contained single-file app
+        run: >
+          dotnet publish src/LoLSummTracker.App
+          --configuration Release
+          --runtime win-x64
+          --self-contained true
+          -p:PublishSingleFile=true
+          -p:IncludeAllContentForSelfExtract=true
+          -p:EnableCompressionInSingleFile=true
+          -p:PublishReadyToRun=true
+          -p:DebugType=none
+          -p:SatelliteResourceLanguages=en
+          --output "$env:PUBLISH_DIR"
+
+      - name: Verify single-file output
+        shell: pwsh
+        run: |
+          $files = @(Get-ChildItem -LiteralPath $env:PUBLISH_DIR -Recurse -File)
+          if ($files.Count -ne 1 -or $files[0].Name -ne 'Gankable.exe') {
+            throw "Expected one Gankable.exe in $env:PUBLISH_DIR; found $($files.Count) file(s)."
+          }
+          Write-Host "Verified $($files[0].FullName) ($([math]::Round($files[0].Length / 1MB, 2)) MB)"
+
+      - name: Upload workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Gankable-win-x64-single
+          path: ${{ runner.temp }}\Gankable-win-x64-single\Gankable.exe
+          if-no-files-found: error
+          retention-days: 7

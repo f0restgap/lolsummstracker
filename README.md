@@ -45,6 +45,10 @@ extraction and start in under a second.
 load from the in-memory single-file bundle, so a plain `PublishSingleFile` build crashes on startup with
 `BadImageFormatException`. `dist/` is ignored by git.
 
+GitHub Actions runs tests on pull requests and pushes to `master`, then publishes and uploads
+`Gankable.exe` as a workflow artifact retained for 7 days. It is not a GitHub Release; artifact access
+follows the repository's GitHub Actions permissions.
+
 ## Using it
 
 To try the overlay without starting a match (Practice Tool has no enemy champions by default), run it
