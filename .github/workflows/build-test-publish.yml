@@ -21,7 +21,7 @@ jobs:
     env:
       DOTNET_NOLOGO: true
       DOTNET_CLI_TELEMETRY_OPTOUT: true
-      PUBLISH_DIR: ${{ runner.temp }}\Gankable-win-x64-single
+      PUBLISH_DIR: ${{ github.workspace }}\Gankable-win-x64-single
 
     steps:
       - name: Check out repository
