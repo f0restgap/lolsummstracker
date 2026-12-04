@@ -85,6 +85,7 @@ slot, and a Mid enemy holding Crimson Lucidity.
 | Mark a role quest | Click the small badge on the enemy portrait (Top with Teleport, or Bot) |
 | Change settings | Tray icon → **Settings…** (debounce) |
 | Inspect what the game reported | Tray icon → **Match data…** |
+| Read the user guide | Tray icon → **Help…** |
 | Move the overlay | Drag the `≡` grip; the position persists |
 
 > **There is no copy-to-chat, by design.** An earlier build composed a line of absolute up-times for

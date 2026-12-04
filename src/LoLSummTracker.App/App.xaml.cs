@@ -106,6 +106,7 @@ public partial class App : Application
         menu.Items.Add("Rune check…", null, (_, _) => ReopenRuneCheck());
         menu.Items.Add("Settings…", null, (_, _) => ShowSettings());
         menu.Items.Add(UseMockData ? "Match data (MOCK)…" : "Match data…", null, (_, _) => ShowMatchData());
+        menu.Items.Add("Help…", null, (_, _) => ShowHelp());
         menu.Items.Add("About…", null, (_, _) => ShowAbout());
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add("Exit", null, (_, _) => Shutdown());
@@ -223,6 +224,11 @@ public partial class App : Application
         }
 
         InfoWindow.Create("Match data", DiagnosticsText.Build(_controller)).ShowDialog();
+    }
+
+    private static void ShowHelp()
+    {
+        HelpWindow.Create().ShowDialog();
     }
 
     private void ShowAbout()
