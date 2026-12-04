@@ -27,7 +27,7 @@
     <AssemblyTitle>Gankable</AssemblyTitle>
     <Description>Enemy summoner spell cooldown overlay for League of Legends</Description>
     <Company>f0restgap</Company>
-    <Version>1.0.0</Version>
+    <Version>0.1.0</Version>
   </PropertyGroup>
 
 </Project>

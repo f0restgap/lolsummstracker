@@ -34,7 +34,7 @@ dotnet publish src/LoLSummTracker.App -c Release -r win-x64 --self-contained tru
   -p:PublishSingleFile=true -p:IncludeAllContentForSelfExtract=true `
   -p:EnableCompressionInSingleFile=true -p:PublishReadyToRun=true `
   -p:DebugType=none -p:SatelliteResourceLanguages=en `
-  -o dist/Gankable-1.0.0-win-x64-single
+  -o dist/Gankable-0.1.0-win-x64-single
 ```
 
 This produces a single ~76 MB `Gankable.exe` that runs on a machine with no .NET installed. On first
@@ -46,8 +46,18 @@ load from the in-memory single-file bundle, so a plain `PublishSingleFile` build
 `BadImageFormatException`. `dist/` is ignored by git.
 
 GitHub Actions runs tests on pull requests and pushes to `master`, then publishes and uploads
-`Gankable.exe` as a workflow artifact retained for 7 days. It is not a GitHub Release; artifact access
-follows the repository's GitHub Actions permissions.
+`Gankable.exe` as a workflow artifact retained for 7 days. Pushing a `v*` tag reuses that artifact to
+open a draft GitHub Release, which stays invisible until you publish it.
+
+## Releasing
+
+```powershell
+git tag -a v0.1.0 -m "Gankable 0.1.0"
+git push origin master --follow-tags
+```
+
+The tag must match `<Version>` in `src/LoLSummTracker.App/LoLSummTracker.App.csproj`; the tag runs the
+tests first, then drafts the release with the verified executable attached.
 
 ## Using it
 
@@ -223,7 +233,8 @@ keys and no telemetry.
 - Read game memory, inject into the game process, or hook input.
 - Synthesise keystrokes or paste into the client. The client blocks both anyway; see the note above.
 - Track ally or enemy ultimate cooldowns (prohibited by Riot's game-integrity policy).- Support maps or modes other than Summoner's Rift.
-- Publish, monetise, or distribute the tool.
+- Sell, monetise, or promote the tool. Releases are published on this repository only, as a personal
+  build for people who ask for it; the Riot disclaimer below still applies.
 
 ## Legal
 

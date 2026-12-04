@@ -5,6 +5,7 @@ on:
     branches: [master]
   push:
     branches: [master]
+    tags: ['v*']
   workflow_dispatch:
 
 permissions:
@@ -67,3 +68,42 @@ jobs:
           path: ${{ env.PUBLISH_DIR }}\Gankable.exe
           if-no-files-found: error
           retention-days: 7
+
+  draft-release:
+    # Only on tags, and only with the executable the test job verified.
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build-test-publish
+    runs-on: windows-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Download the verified executable
+        uses: actions/download-artifact@v8
+        with:
+          name: Gankable-win-x64-single
+          path: release
+
+      - name: Create draft release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          $tag = $env:GITHUB_REF_NAME
+          $expected = (Select-Xml -Path src/LoLSummTracker.App/LoLSummTracker.App.csproj `
+              -XPath '//Version').Node.InnerText
+          if ($expected -ne $tag.TrimStart('v')) {
+            throw "Tag '$tag' does not match <Version> '$expected'."
+          }
+          $exe = Join-Path 'release' 'Gankable.exe'
+          if (-not (Test-Path -LiteralPath $exe)) {
+            throw "The artifact did not contain Gankable.exe."
+          }
+          gh release create $tag --draft --generate-notes --title "Gankable $tag" $exe
+          gh release view $tag --json tagName,isDraft,assets
