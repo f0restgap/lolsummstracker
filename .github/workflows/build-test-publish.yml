@@ -105,5 +105,17 @@ jobs:
           if (-not (Test-Path -LiteralPath $exe)) {
             throw "The artifact did not contain Gankable.exe."
           }
-          gh release create $tag --draft --generate-notes --title "Gankable $tag" $exe
+
+          $json = gh release view $tag --json tagName,isDraft 2>$null
+          if ($LASTEXITCODE -eq 0 -and $json) {
+            if (-not ($json | ConvertFrom-Json).isDraft) {
+              throw "Release $tag is already published; refusing to modify it."
+            }
+            Write-Host "Draft release $tag exists, replacing its asset."
+            gh release upload $tag $exe --clobber
+          }
+          else {
+            gh release create $tag --draft --generate-notes --title "Gankable $tag" $exe
+          }
+
           gh release view $tag --json tagName,isDraft,assets
