@@ -34,12 +34,12 @@ The executable, tray label, balloon titles, About surface, README title, and leg
 
 ### Requirement: The executable and tray use the Gankable icon
 
-The build SHALL embed a multi-resolution Gankable icon and use it for both the executable and the tray. The tray icon SHALL remain legible at small sizes and SHALL fall back to a generic application icon if loading fails.
+The build SHALL embed a multi-resolution Gankable icon and use it for both the executable and the tray. The icon SHALL supply 16, 20, 24, 32, 40, 48, 64, 128, and 256 px frames, remain legible at tray sizes, and fall back to a generic application icon if loading fails.
 
 #### Scenario: Executable icon
 
 - **WHEN** the executable is inspected in Explorer
-- **THEN** it shows the Gankable crossed-blades and cooldown-ring icon
+- **THEN** it shows the Gankable mark: crossed hilts-up swords over a segmented gold cooldown dial on a dark tile
 
 #### Scenario: Tray icon
 
@@ -50,6 +50,7 @@ The build SHALL embed a multi-resolution Gankable icon and use it for both the e
 
 - **WHEN** Windows requests a small tray icon
 - **THEN** the icon supplies a matching small frame rather than scaling only the largest frame
+- **AND** the small frame keeps the crossed swords readable and the dial recognizable as a timer
 
 #### Scenario: Icon load failure
 
@@ -59,19 +60,19 @@ The build SHALL embed a multi-resolution Gankable icon and use it for both the e
 
 ### Requirement: The Gankable mark uses original geometry
 
-The Gankable mark SHALL be an original crossed-blades and broken cooldown-ring composition. It SHALL NOT reproduce Riot's ping icons, champion art, logos, or their exact asset colors.
+The Gankable mark SHALL be an original composition of two crossed swords with pommels and cross-guards up and blades angled down, over a segmented cooldown dial. It SHALL NOT reproduce Riot's ping icons, champion art, logos, or their exact asset colors.
 
 #### Scenario: Original mark
 
 - **WHEN** the icon is inspected
-- **THEN** it contains the application's own crossed-blades and cooldown-ring geometry
+- **THEN** it contains the application's own crossed swords and segmented dial geometry
 - **AND** it contains no Riot ping or champion asset
 
 #### Scenario: Design references are not assets
 
 - **WHEN** the icon is described as inspired by an all-in or on-my-way signal
 - **THEN** the implementation uses only generic visual language and the application palette
-- **AND** no Riot ping file, silhouette, or exact color scheme is included
+- **AND** no Riot ping file, silhouette, outline weight, counters, or exact color scheme is reproduced
 
 ### Requirement: Internal identity remains compatible
 
@@ -115,3 +116,23 @@ The rebrand SHALL NOT change cooldown calculations, overlay content, rune checks
 
 - **WHEN** the rebranded application tracks a match
 - **THEN** the existing tracking behavior and tests remain valid
+
+### Requirement: The Gankable icon renders without an opaque tile backing
+
+The icon frames SHALL be transparent outside the rounded tile, so the mark composites onto the surface that draws it rather than carrying its own square backdrop.
+
+#### Scenario: Transparent frame corners
+
+- **WHEN** any icon frame is inspected
+- **THEN** pixels outside the rounded tile are fully transparent
+- **AND** the tile's rounded corners are not filled with a light color
+
+#### Scenario: Taskbar rendering
+
+- **WHEN** the tray icon is shown on a light or dark taskbar
+- **THEN** no light rectangle appears behind the tile
+
+#### Scenario: Explorer rendering
+
+- **WHEN** Explorer draws the executable icon at a large size
+- **THEN** the Explorer background shows through the tile's rounded corners
