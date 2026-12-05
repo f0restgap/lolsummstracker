@@ -1,0 +1,199 @@
+name: Nightly build
+
+on:
+  schedule:
+    # 03:17 UTC every day. Avoid minute 0, when GitHub's scheduler is busiest.
+    - cron: '17 3 * * *'
+  workflow_dispatch:
+    inputs:
+      force:
+        description: Build and release even when HEAD has not changed since the last nightly
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  # Independent of the per-ref group used by build-test-publish.yml. Queue at most
+  # one nightly instead of cancelling one that is already publishing.
+  group: nightly-build
+  cancel-in-progress: false
+
+jobs:
+  nightly:
+    # A manual dispatch can target any branch, but nightlies always describe master.
+    if: github.ref == 'refs/heads/master'
+    runs-on: windows-latest
+    timeout-minutes: 25
+    permissions:
+      contents: write
+    env:
+      DOTNET_NOLOGO: true
+      DOTNET_CLI_TELEMETRY_OPTOUT: true
+      # Job-level env cannot read the `runner` context, so anchor on the workspace
+      # and let every step read this one value.
+      PUBLISH_DIR: ${{ github.workspace }}\Gankable-win-x64-single
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+        with:
+          # Nightly change detection compares tags with HEAD, so fetch all history and tags.
+          fetch-depth: 0
+
+      - name: Resolve nightly version
+        id: version
+        shell: pwsh
+        env:
+          FORCE: ${{ inputs.force }}
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          $head = git rev-parse HEAD
+
+          $lastTag = $null
+          $lastVersion = $null
+          foreach ($tag in @(git tag --list 'nightly-*' --sort=-version:refname)) {
+            $candidate = $tag.Substring('nightly-'.Length)
+            if ($candidate -match '^\d+\.\d+\.\d+$') {
+              $lastTag = $tag
+              $lastVersion = [version]$candidate
+              break
+            }
+          }
+
+          $projectVersionText = (Select-Xml -Path src/LoLSummTracker.App/LoLSummTracker.App.csproj `
+              -XPath '//Version').Node.InnerText.Trim()
+          $projectVersion = [version]$projectVersionText
+          $base = $projectVersion
+          if ($null -ne $lastVersion -and $lastVersion -gt $base) {
+            $base = $lastVersion
+          }
+          $version = "$($base.Major).$($base.Minor).$($base.Build + 1)"
+
+          $shouldBuild = $true
+          $retryExistingTag = $false
+
+          if ($null -ne $lastTag) {
+            $taggedCommit = git rev-list -n 1 $lastTag
+            if ($taggedCommit -eq $head) {
+              # The tag is the change marker, but `gh release create` is not atomic:
+              # a failed run can leave the tag without a published asset. Only skip
+              # when that nightly actually completed.
+              $releaseJson = gh release view $lastTag --json isDraft,assets 2>$null
+              $release = $null
+              if ($LASTEXITCODE -eq 0 -and $releaseJson) {
+                $release = $releaseJson | ConvertFrom-Json
+              }
+              $hasAsset = $release -and (@($release.assets | Where-Object { $_.name -eq 'Gankable.exe' }).Count -gt 0)
+
+              if ($release -and -not $release.isDraft -and $hasAsset) {
+                if ($env:FORCE -ne 'true') {
+                  Write-Host "HEAD ($head) is already released as $lastTag; nothing to build."
+                  $shouldBuild = $false
+                }
+              }
+              else {
+                Write-Host "Tag $lastTag points at HEAD but its release is missing, draft, or lacks Gankable.exe; retrying $lastVersion."
+                $version = $lastVersion.ToString()
+                $retryExistingTag = $true
+              }
+            }
+          }
+
+          "should_build=$($shouldBuild.ToString().ToLowerInvariant())" >> $env:GITHUB_OUTPUT
+          "version=$version" >> $env:GITHUB_OUTPUT
+          "commit=$head" >> $env:GITHUB_OUTPUT
+
+          if ($shouldBuild) {
+            Write-Host "Next nightly version: $version (project $projectVersion, latest nightly $lastVersion, retry: $retryExistingTag)"
+          }
+
+      - name: Set up .NET 11
+        if: steps.version.outputs.should_build == 'true'
+        uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 11.0.x
+
+      - name: Test solution
+        if: steps.version.outputs.should_build == 'true'
+        run: dotnet test LoLSummTracker.slnx --configuration Release
+
+      - name: Publish self-contained single-file app
+        if: steps.version.outputs.should_build == 'true'
+        run: >
+          dotnet publish src/LoLSummTracker.App
+          --configuration Release
+          --runtime win-x64
+          --self-contained true
+          -p:Version=${{ steps.version.outputs.version }}
+          -p:PublishSingleFile=true
+          -p:IncludeAllContentForSelfExtract=true
+          -p:EnableCompressionInSingleFile=true
+          -p:PublishReadyToRun=true
+          -p:DebugType=none
+          -p:SatelliteResourceLanguages=en
+          --output "$env:PUBLISH_DIR"
+
+      - name: Verify single-file output
+        if: steps.version.outputs.should_build == 'true'
+        shell: pwsh
+        run: |
+          $files = @(Get-ChildItem -LiteralPath $env:PUBLISH_DIR -Recurse -File)
+          if ($files.Count -ne 1 -or $files[0].Name -ne 'Gankable.exe') {
+            throw "Expected one Gankable.exe in $env:PUBLISH_DIR; found $($files.Count) file(s)."
+          }
+          Write-Host "Verified $($files[0].FullName) ($([math]::Round($files[0].Length / 1MB, 2)) MB)"
+
+      - name: Create nightly prerelease
+        if: steps.version.outputs.should_build == 'true'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ steps.version.outputs.version }}
+          TARGET: ${{ steps.version.outputs.commit }}
+        run: |
+          $tag = "nightly-$env:VERSION"
+          $exe = Join-Path $env:PUBLISH_DIR 'Gankable.exe'
+          if (-not (Test-Path -LiteralPath $exe)) {
+            throw "The verified Gankable.exe is missing from $env:PUBLISH_DIR."
+          }
+
+          $releaseJson = gh release view $tag --json isDraft 2>$null
+          $release = $null
+          if ($LASTEXITCODE -eq 0 -and $releaseJson) {
+            $release = $releaseJson | ConvertFrom-Json
+          }
+
+          if ($release) {
+            # A prior attempt left a draft or a release without the asset; finish it
+            # in place instead of creating a second version for the same commit.
+            gh release upload $tag $exe --clobber
+            if ($LASTEXITCODE -ne 0) { throw "Failed to upload Gankable.exe to release $tag." }
+            if ($release.isDraft) {
+              gh release edit $tag --draft=false --prerelease --title "Gankable nightly $env:VERSION"
+              if ($LASTEXITCODE -ne 0) { throw "Failed to publish release $tag." }
+            }
+          }
+          else {
+            if (git rev-parse -q --verify "refs/tags/$tag") {
+              Write-Host "Tag $tag exists without a release; deleting the orphan tag."
+              gh api -X DELETE "repos/$env:GH_REPO/git/refs/tags/$tag"
+              if ($LASTEXITCODE -ne 0) { throw "Failed to delete orphan tag $tag." }
+            }
+            gh release create $tag $exe --prerelease --generate-notes `
+              --title "Gankable nightly $env:VERSION" --target $env:TARGET
+            if ($LASTEXITCODE -ne 0) { throw "Failed to create release $tag." }
+          }
+
+          $finalJson = gh release view $tag --json tagName,isPrerelease,isDraft,assets
+          if ($LASTEXITCODE -ne 0) { throw "Failed to read back release $tag." }
+          $final = $finalJson | ConvertFrom-Json
+          if ($final.isDraft) { throw "Release $tag is still a draft." }
+          if (-not $final.isPrerelease) { throw "Release $tag is not marked as a prerelease." }
+          if (-not (@($final.assets | Where-Object { $_.name -eq 'Gankable.exe' }).Count -gt 0)) {
+            throw "Release $tag does not contain Gankable.exe."
+          }
+          Write-Host "Published $tag with Gankable.exe."
