@@ -14,7 +14,6 @@ The only build users can download without waiting for a stable release is a seve
   - creates a prerelease tagged `nightly-<version>` at `HEAD` with the executable attached.
 - Do not commit the version bump: the computed version is passed to `dotnet publish` as `-p:Version`, leaving `<Version>` as the stable-release input.
 - Leave the existing tag-driven `v*` draft-release workflow unchanged.
-- Document the nightly scheme and how to download a nightly in the README.
 
 ## Capabilities
 
@@ -29,5 +28,4 @@ None. Cooldown tracking, overlay rendering, rune checks, role quests, the stable
 ## Impact
 
 - `.github/workflows/nightly.yml`: new scheduled workflow.
-- `README.md`: nightly build documentation.
-- No application source, project metadata, settings, or stable release workflow changes.
+- No application source, project metadata, settings, stable release workflow, or README changes.

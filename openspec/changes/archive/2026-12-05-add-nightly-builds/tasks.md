@@ -7,10 +7,9 @@
 - [x] 1.3 Run the existing tests, publish the single-file executable with `-p:Version`, and verify the output contains exactly `Gankable.exe`.
 - [x] 1.4 Create a `nightly-<version>` prerelease at `HEAD` with the verified executable attached.
 
-## 2. Documentation and verification
+## 2. Verification
 
-- [x] 2.1 Document the nightly scheme in the README release section: schedule, version increment, unchanged-revision skip, and where to download `Gankable.exe`.
-- [x] 2.2 Validate the workflow YAML, run the test suite, and confirm the stable `v*` release workflow is unchanged.
+- [x] 2.1 Validate the workflow YAML, run the test suite, and confirm the stable `v*` release workflow is unchanged.
 
 ## Workflow follow-up
 

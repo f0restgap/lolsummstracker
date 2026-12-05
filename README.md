@@ -59,21 +59,6 @@ git push origin master --follow-tags
 The tag must match `<Version>` in `src/LoLSummTracker.App/LoLSummTracker.App.csproj`; the tag runs the
 tests first, then drafts the release with the verified executable attached.
 
-## Nightly builds
-
-A scheduled workflow builds `master` every night at 03:17 UTC and publishes a prerelease tagged
-`nightly-<version>` with `Gankable.exe` attached. The third version part increments on every nightly
-that builds: the project's `0.1.0` produces `nightly-0.1.1`, then `nightly-0.1.2`, and a stable
-`<Version>` bump to `0.2.0` makes the next nightly `0.2.1`. The project `<Version>` is not changed.
-
-If the newest nightly tag already points at `master` and that nightly's release is published with
-`Gankable.exe`, the run succeeds without building or releasing anything. A failed or incomplete
-release is retried at the same version on the next run. Start the **Nightly build** workflow manually
-on `master` with `force` enabled to rebuild unchanged code; that advances the version.
-
-Download the latest executable from the newest `nightly-*` prerelease on the repository's Releases
-page. Nightlies stay marked as prereleases so they do not replace the latest stable release.
-
 ## Using it
 
 To try the overlay without starting a match (Practice Tool has no enemy champions by default), run it

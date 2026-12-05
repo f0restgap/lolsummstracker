@@ -107,13 +107,3 @@ Nightly tags and releases SHALL NOT trigger or alter the stable `v*` draft-relea
 
 - **WHEN** a `v*` tag is pushed
 - **THEN** the existing tests, artifact upload, and draft-release behavior remain in effect
-
-### Requirement: The nightly scheme is documented
-
-The README SHALL describe how nightlies are triggered, how their version is chosen, when a run is skipped, and how users download the latest nightly executable.
-
-#### Scenario: Release documentation
-
-- **WHEN** a user reads the README release section
-- **THEN** it explains that nightlies are prereleases tagged `nightly-<version>`
-- **AND** it names the attached `Gankable.exe`
