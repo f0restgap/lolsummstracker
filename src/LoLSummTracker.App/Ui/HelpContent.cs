@@ -12,26 +12,21 @@ internal static class HelpContent
     {
         new("Getting started",
             "Gankable lives in the tray; there is no main window. When a supported match starts, the overlay " +
-            "appears by itself and disappears when the match ends. The tray label says whether the live game " +
-            "client or mock data is in use.\n\n" +
+            "appears by itself and disappears when the match ends.\n\n" +
             "Drag the ≡ grip to move the overlay. Its position persists across launches."),
         new("Starting and cancelling timers",
-            "Left-click the spell cell for the enemy and spell you want to track. A running cell dims its icon " +
-            "and shows the time in a dark strip. Click the same cell again after the cancel debounce (default " +
-            "1000 ms) to cancel the cooldown.\n\n" +
-            "A cell showing ? is a spell this build does not know. It deliberately refuses to start rather " +
-            "than show a wrong timer. The overlay has no tooltips anywhere: every control is meant to be read " +
-            "at a glance while you play."),
+            "When an enemy uses a summoner spell, click the corresponding cell on the overlay to start tracking " +
+            "it. A running cell dims its icon and shows the remaining time in a dark strip. Click the same cell " +
+            "again after the cancel debounce (default 1000 ms) to cancel tracking if you misclicked."),
         new("Reading the timer",
             "The clock in the overlay header switches every running cell between remaining time and up time, " +
             "the absolute game-clock moment when the spell becomes available. The choice is saved and survives " +
-            "matches and restarts.\n\n" +
-            "A Top enemy without Teleport gets a third spell cell for the bonus Unleashed Teleport. Its three " +
-            "cells are narrower, so the row stays the same width as every other row."),
+            "matches and restarts."),
         new("Rune check",
-            "Every supported match starts a short rune-check phase. Press Tab in game, compare each enemy's " +
-            "summoner spell cooldown with the base value, then click the Cosmic Insight icon at the end of a " +
-            "row whose cooldown is shorter. Click DONE in the overlay header when you finish.\n\n" +
+            "Every supported match starts a short rune-check phase. Gankable cannot read rune choices from the " +
+            "game client, so it cannot track Cosmic Insight's haste on its own; press Tab in game, compare each " +
+            "enemy's summoner spell cooldown with the base value, then click the Cosmic Insight icon at the end " +
+            "of a row whose cooldown is shorter. Click DONE in the overlay header when you finish.\n\n" +
             "Completing the check freezes the marks for the match and removes the rune-check column. Tray " +
             "icon → Rune check… reopens the phase with the existing marks.\n\n" +
             "A forgotten mark, or pressing DONE too early, leaves that enemy on the base cooldown, so a timer " +
@@ -64,7 +59,6 @@ internal static class HelpContent
             "Gankable reads the game client's local endpoint at 127.0.0.1:2999 and downloads champion, spell, " +
             "and item icons from Riot's Data Dragon. Images are cached under %APPDATA%\\LoLSummTracker and " +
             "are reused. There are no accounts, no Riot API keys, and no telemetry.\n\n" +
-            "The guide itself needs no network connection. If an icon cannot be downloaded, the overlay shows " +
-            "a placeholder and tracking continues."),
+            "If an icon cannot be downloaded, the overlay shows a placeholder and tracking continues."),
     };
 }
