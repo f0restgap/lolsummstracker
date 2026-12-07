@@ -337,14 +337,13 @@ public sealed class CooldownEngine
         }
     }
 
-    private string BuildRoleQuestSignature(PlayerState enemy)
-    {
-        var itemIds = RoleQuestsEnabled && GamePositions.IsAssigned(enemy.Position)
-            ? RoleQuestRules.EffectiveItemIds(enemy, IsBotQuestComplete(enemy), LastBoots(enemy.Key))
-            : enemy.ItemIds;
-
-        return $"{IsTopQuestComplete(enemy)}|{IsBotQuestComplete(enemy)}|{string.Join(",", itemIds)}";
-    }
+    /// <summary>
+    /// The state that re-derives running usages. Only a role quest completing or the role slot
+    /// changing should rewrite an in-flight cooldown: the game fixes haste when a spell is cast, so
+    /// an ordinary purchase or sale must affect later casts without shortening a running one.
+    /// </summary>
+    private string BuildRoleQuestSignature(PlayerState enemy) =>
+        $"{IsTopQuestComplete(enemy)}|{IsBotQuestComplete(enemy)}|{enemy.RoleQuestItemId}";
 
     private void ClearRoleQuestState()
     {

@@ -259,7 +259,7 @@ Recorded usages SHALL be cancellable, and a cancelled usage SHALL stop contribut
 
 ### Requirement: Teleport cooldown evolves with game time and level
 
-Teleport SHALL use a flat 300-second cooldown before 10:00 for every role. From 10:00 it SHALL use Unleashed Teleport's cooldown: 330 seconds at level 1, reduced by 10 seconds per level to 240 seconds at level 10 and above. The Top quest's upgrade SHALL replace only the Unleashed Teleport's base cooldown — 300 seconds at level 1 down to 210 seconds at level 10 and above, before haste — and SHALL NOT shorten the basic Teleport. The level SHALL be the level the game reports, or a manual per-match level the user sets when the game reports none.
+Teleport SHALL use a flat 300-second cooldown before 10:00 for every role. From 10:00 it SHALL use Unleashed Teleport's cooldown: 330 seconds at level 1, reduced by 10 seconds per level to 240 seconds at level 10 and above. The Top quest's upgrade SHALL replace only the Unleashed Teleport's base cooldown — 300 seconds at level 1 down to 210 seconds at level 10 and above, before haste — and SHALL NOT shorten the basic Teleport. The level SHALL be the level the game reports, unless the user sets a manual per-match level, which takes precedence for that match even when a level is reported.
 
 #### Scenario: Teleport before 10:00
 
