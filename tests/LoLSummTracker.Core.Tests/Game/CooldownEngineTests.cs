@@ -257,6 +257,21 @@ public sealed class CooldownEngineTests
     }
 
     [Fact]
+    public void AReReadRosterAppliesAPurchaseToTheNextCooldown()
+    {
+        var engine = new CooldownEngine();
+        var beforeBoots = Enemy();
+        engine.Reconcile(Snapshot(100, beforeBoots), new[] { beforeBoots });
+
+        var afterBoots = beforeBoots with { ItemIds = new[] { 3158 } };
+        engine.Reconcile(Snapshot(110, afterBoots), new[] { afterBoots });
+
+        Assert.Equal(10, engine.HasteFor(afterBoots));
+        engine.Click(afterBoots, SpellSlot.One, 120, T0);
+        Assert.Equal(300d / 1.10, Assert.Single(engine.Usages).DurationSeconds, 3);
+    }
+
+    [Fact]
     public void RemainingTimeIsDerivedFromTheGameClock()
     {
         var engine = new CooldownEngine();

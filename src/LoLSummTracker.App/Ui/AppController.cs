@@ -14,6 +14,7 @@ public sealed class AppController : IDisposable
     private readonly MatchPoller _poller;
     private readonly SynchronizationContext? _uiContext = SynchronizationContext.Current;
     private IReadOnlyList<PlayerState> _enemies = Array.Empty<PlayerState>();
+    private MatchSnapshot? _resolvedSnapshot;
 
     public AppController(SettingsStore store, IMatchDataSource source)
     {
@@ -57,15 +58,43 @@ public sealed class AppController : IDisposable
         }
     }
 
+    /// <summary>
+    /// Reconciles the engine with the newest poll. The roster is re-resolved whenever a new snapshot
+    /// arrives: items, spell slots, and levels change during a match, and a roster captured once at
+    /// match start would freeze every haste value, item column, and Teleport level.
+    /// </summary>
     public void Tick()
     {
         var snapshot = _poller.Current;
-        if (snapshot is null || _enemies.Count == 0)
+        if (snapshot is null || !snapshot.IsSupportedMode)
+        {
+            return;
+        }
+
+        if (!ReferenceEquals(snapshot, _resolvedSnapshot))
+        {
+            _resolvedSnapshot = snapshot;
+            _enemies = RosterResolver.Resolve(snapshot).Enemies;
+        }
+
+        if (_enemies.Count == 0)
         {
             return;
         }
 
         Engine.Reconcile(snapshot, _enemies);
+        RaiseStateChanged();
+    }
+
+    /// <summary>
+    /// Raises or lowers the level Teleport's cooldown uses. The game normally reports the level, but
+    /// when it does not, this is the only way to make the level-based Teleport cooldown accurate.
+    /// </summary>
+    public void AdjustEnemyLevel(PlayerState enemy, int delta)
+    {
+        var gameTime = _poller.Current?.GameTime ?? 0;
+        var level = Math.Clamp(Engine.LevelFor(enemy) + delta, 1, TeleportCooldownRules.MaxChampionLevel);
+        Engine.SetLevelOverride(enemy, level, gameTime);
         RaiseStateChanged();
     }
 
@@ -156,21 +185,26 @@ public sealed class AppController : IDisposable
     private void OnMatchChanged()
     {
         var snapshot = _poller.Current;
-        if (snapshot is null || !snapshot.IsSupportedMode)
-        {
-            _enemies = Array.Empty<PlayerState>();
-            Engine.Clear();
-        }
-        else
-        {
-            _enemies = RosterResolver.Resolve(snapshot).Enemies;
-        }
+        var status = _poller.Status;
+        var failure = _poller.LastFailure;
 
-        DiagnosticsLog.Write(
-            $"match: status={_poller.Status} mode='{snapshot?.GameMode ?? "-"}' map={snapshot?.MapNumber ?? 0} " +
-            $"enemies={_enemies.Count} failure='{_poller.LastFailure ?? "none"}'");
+        // The engine and the roster are also driven by the overlay's tick. Doing the reset on the UI
+        // thread keeps a status change from clearing engine state while a tick reconciles it.
+        PostToUi(() =>
+        {
+            if (snapshot is null || !snapshot.IsSupportedMode)
+            {
+                _resolvedSnapshot = null;
+                _enemies = Array.Empty<PlayerState>();
+                Engine.Clear();
+            }
 
-        RaiseStateChanged();
+            DiagnosticsLog.Write(
+                $"match: status={status} mode='{snapshot?.GameMode ?? "-"}' map={snapshot?.MapNumber ?? 0} " +
+                $"enemies={_enemies.Count} failure='{failure ?? "none"}'");
+
+            RaiseStateChanged();
+        });
     }
 
     /// <summary>
@@ -185,13 +219,18 @@ public sealed class AppController : IDisposable
             return;
         }
 
+        PostToUi(() => StateChanged?.Invoke(this, EventArgs.Empty));
+    }
+
+    private void PostToUi(Action action)
+    {
         if (_uiContext is null || SynchronizationContext.Current == _uiContext)
         {
-            StateChanged.Invoke(this, EventArgs.Empty);
+            action();
             return;
         }
 
-        _uiContext.Post(_ => StateChanged?.Invoke(this, EventArgs.Empty), null);
+        _uiContext.Post(_ => action(), null);
     }
 
     private void RaiseNotice(string message)
@@ -201,13 +240,7 @@ public sealed class AppController : IDisposable
             return;
         }
 
-        if (_uiContext is null || SynchronizationContext.Current == _uiContext)
-        {
-            Notice.Invoke(this, message);
-            return;
-        }
-
-        _uiContext.Post(_ => Notice?.Invoke(this, message), null);
+        PostToUi(() => Notice?.Invoke(this, message));
     }
 }
 

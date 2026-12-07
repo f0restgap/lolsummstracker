@@ -13,8 +13,9 @@ public sealed class RoleQuestPresenterTests
         string position,
         string spellTwo = SummonerSpells.Ignite,
         int[]? items = null,
-        int? roleQuestItemId = null) =>
-        new(champion, position, "CHAOS", false, 9, items ?? Array.Empty<int>(),
+        int? roleQuestItemId = null,
+        int level = 9) =>
+        new(champion, position, "CHAOS", false, level, items ?? Array.Empty<int>(),
             new RuneSelection(8010, 8000, 8400), SummonerSpells.Flash, spellTwo, null, null)
         {
             RoleQuestItemId = roleQuestItemId,
@@ -43,6 +44,51 @@ public sealed class RoleQuestPresenterTests
         Assert.Equal(RoleQuestRules.TopBadgeIconItemId, row.RoleQuestBadge!.IconItemId);
         Assert.False(row.RoleQuestBadge.Complete);
         Assert.True(row.RoleQuestBadge.Interactive);
+    }
+
+    [Fact]
+    public void TeleportHolderShowsTheLevelItsCooldownUses()
+    {
+        var enemy = Enemy("Darius", GamePositions.Top, SummonerSpells.Teleport);
+        var engine = Reconciled(700, enemy);
+
+        var badge = Assert.Single(Build(engine, 700, enemy).Rows).LevelBadge;
+
+        Assert.NotNull(badge);
+        Assert.True(badge!.Known);
+        Assert.Equal(9, badge.Level);
+    }
+
+    [Fact]
+    public void MissingLevelIsShownAsUnknownUntilTheUserSetsOne()
+    {
+        var enemy = Enemy("Darius", GamePositions.Top, SummonerSpells.Teleport, level: 0);
+        var engine = Reconciled(700, enemy);
+
+        Assert.False(Assert.Single(Build(engine, 700, enemy).Rows).LevelBadge!.Known);
+
+        engine.SetLevelOverride(enemy, 4, 700);
+
+        var badge = Assert.Single(Build(engine, 700, enemy).Rows).LevelBadge!;
+        Assert.True(badge.Known);
+        Assert.Equal(4, badge.Level);
+    }
+
+    [Fact]
+    public void OnlyHeldTeleportGetsALevelBadge()
+    {
+        var holdingTeleport = Enemy("Darius", GamePositions.Top, SummonerSpells.Teleport);
+        var freeTeleport = Enemy("Sett", GamePositions.Top, SummonerSpells.Ignite);
+        var mid = Enemy("Viktor", GamePositions.Middle, SummonerSpells.Ignite);
+        var engine = Reconciled(100, holdingTeleport, freeTeleport, mid);
+
+        var rows = Build(engine, 100, holdingTeleport, freeTeleport, mid).Rows;
+
+        Assert.NotNull(rows[0].LevelBadge);
+
+        // The quest's free Teleport is a flat 390 seconds, so its level changes nothing.
+        Assert.Null(rows[1].LevelBadge);
+        Assert.Null(rows[2].LevelBadge);
     }
 
     [Fact]

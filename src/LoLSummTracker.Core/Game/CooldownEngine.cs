@@ -85,6 +85,7 @@ public sealed class CooldownEngine
     private readonly HashSet<string> _botQuestMarks = new(StringComparer.Ordinal);
     private readonly Dictionary<string, int> _lastHasteBoots = new(StringComparer.Ordinal);
     private readonly Dictionary<string, string> _roleQuestSignatures = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, int> _levelOverrides = new(StringComparer.Ordinal);
 
     public CooldownEngine(TimeSpan? cancelDebounce = null)
     {
@@ -110,6 +111,34 @@ public sealed class CooldownEngine
     public bool RoleQuestsEnabled { get; private set; }
 
     public bool IsRuneHasteMarked(string playerKey) => _runeHasteMarks.Contains(playerKey);
+
+    /// <summary>
+    /// The level used for an enemy's Teleport cooldown: the user's manual override when set,
+    /// otherwise the level the game reports. Zero means the level is not known yet.
+    /// </summary>
+    public int LevelFor(PlayerState enemy) =>
+        _levelOverrides.TryGetValue(enemy.Key, out var level) ? level : enemy.Level;
+
+    public bool HasLevelOverride(string playerKey) => _levelOverrides.ContainsKey(playerKey);
+
+    /// <summary>
+    /// Sets or clears the level Teleport's cooldown uses, then re-derives that enemy's running
+    /// Teleport timers from their original start, because the base cooldown moved with the level.
+    /// </summary>
+    public void SetLevelOverride(PlayerState enemy, int? level, double gameTime)
+    {
+        if (level is int value)
+        {
+            _levelOverrides[enemy.Key] = Math.Clamp(value, 1, TeleportCooldownRules.MaxChampionLevel);
+        }
+        else
+        {
+            _levelOverrides.Remove(enemy.Key);
+        }
+
+        ReDeriveTeleportBases(enemy);
+        RecomputeUsages(enemy, gameTime);
+    }
 
     public static string Key(string playerKey, SpellSlot slot) => $"{playerKey}|{slot}";
 
@@ -189,11 +218,10 @@ public sealed class CooldownEngine
             return CellClickResult.Unsupported;
         }
 
-        var duration = SummonerHasteRules.EffectiveCooldown(baseSeconds, HasteFor(enemy));
-        if (string.Equals(spellKey, SummonerSpells.Teleport, StringComparison.Ordinal))
-        {
-            duration = TeleportCooldownRules.ApplyTopQuestReduction(duration, IsTopQuestComplete(enemy));
-        }
+        var effectiveBase = TeleportCooldownRules.IsUnleashed(spellKey, gameTime)
+            ? TeleportCooldownRules.ApplyTopQuestUpgrade(baseSeconds, IsTopQuestComplete(enemy))
+            : baseSeconds;
+        var duration = SummonerHasteRules.EffectiveCooldown(effectiveBase, HasteFor(enemy));
 
         _usages[key] = new SpellUsage(enemy.Key, slot, spellKey!, gameTime, duration, nowUtc)
         {
@@ -202,7 +230,7 @@ public sealed class CooldownEngine
         return CellClickResult.Started;
     }
 
-    private static bool TryResolveBaseAtCast(
+    private bool TryResolveBaseAtCast(
         PlayerState enemy,
         string? spellKey,
         double gameTime,
@@ -210,7 +238,7 @@ public sealed class CooldownEngine
     {
         if (string.Equals(spellKey, SummonerSpells.Teleport, StringComparison.Ordinal))
         {
-            baseSeconds = TeleportCooldownRules.BaseAtCast(gameTime, enemy.Level);
+            baseSeconds = TeleportCooldownRules.BaseAtCast(gameTime, LevelFor(enemy));
             return true;
         }
 
@@ -351,6 +379,38 @@ public sealed class CooldownEngine
 
     public void ReopenRuneCheck() => IsRuneCheckComplete = false;
 
+    /// <summary>
+    /// Moves an enemy's running Teleport usages onto the base cooldown of the level now in effect.
+    /// Only a level change re-derives the base: a level the game reports during an ordinary
+    /// cooldown does not reduce that cooldown, because the game fixes it when the spell is cast.
+    /// </summary>
+    private void ReDeriveTeleportBases(PlayerState enemy)
+    {
+        var level = LevelFor(enemy);
+
+        foreach (var pair in _usages.ToList())
+        {
+            var usage = pair.Value;
+            if (!string.Equals(usage.PlayerKey, enemy.Key, StringComparison.Ordinal)
+                || !string.Equals(usage.SpellKey, SummonerSpells.Teleport, StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            var updated = usage with
+            {
+                BaseCooldownSeconds = TeleportCooldownRules.BaseAtCast(usage.StartedAtGameTime, level),
+            };
+
+            if (updated.UnleashedCapBaseSeconds is not null)
+            {
+                updated = updated with { UnleashedCapBaseSeconds = TeleportCooldownRules.UnleashedBase(level) };
+            }
+
+            _usages[pair.Key] = updated;
+        }
+    }
+
     private void RecomputeUsages(PlayerState enemy, double gameTime)
     {
         var haste = HasteFor(enemy);
@@ -370,19 +430,14 @@ public sealed class CooldownEngine
                 continue;
             }
 
-            var duration = SummonerHasteRules.EffectiveCooldown(baseSeconds, haste);
-            if (string.Equals(usage.SpellKey, SummonerSpells.Teleport, StringComparison.Ordinal))
-            {
-                duration = TeleportCooldownRules.ApplyTopQuestReduction(duration, topQuestComplete);
-            }
-
+            var effectiveBase = TeleportCooldownRules.IsUnleashed(usage.SpellKey, usage.StartedAtGameTime)
+                ? TeleportCooldownRules.ApplyTopQuestUpgrade(baseSeconds, topQuestComplete)
+                : baseSeconds;
+            var duration = SummonerHasteRules.EffectiveCooldown(effectiveBase, haste);
             if (usage.UnleashedCapBaseSeconds is double capBaseSeconds)
             {
-                var capRemaining = SummonerHasteRules.EffectiveCooldown(capBaseSeconds, haste);
-                if (string.Equals(usage.SpellKey, SummonerSpells.Teleport, StringComparison.Ordinal))
-                {
-                    capRemaining = TeleportCooldownRules.ApplyTopQuestReduction(capRemaining, topQuestComplete);
-                }
+                var capEffectiveBase = TeleportCooldownRules.ApplyTopQuestUpgrade(capBaseSeconds, topQuestComplete);
+                var capRemaining = SummonerHasteRules.EffectiveCooldown(capEffectiveBase, haste);
 
                 var capUpAt = TeleportCooldownRules.TransformationGameTime + capRemaining;
                 duration = Math.Min(duration, Math.Max(0, capUpAt - usage.StartedAtGameTime));
@@ -549,9 +604,11 @@ public sealed class CooldownEngine
                 && gameTime >= TeleportCooldownRules.TransformationGameTime
                 && usage.UnleashedCapBaseSeconds is null)
             {
-                var capBaseSeconds = TeleportCooldownRules.UnleashedBase(enemy.Level);
-                var capRemaining = SummonerHasteRules.EffectiveCooldown(capBaseSeconds, HasteFor(enemy));
-                capRemaining = TeleportCooldownRules.ApplyTopQuestReduction(capRemaining, IsTopQuestComplete(enemy));
+                var capBaseSeconds = TeleportCooldownRules.UnleashedBase(LevelFor(enemy));
+                var capEffectiveBase = TeleportCooldownRules.ApplyTopQuestUpgrade(
+                    capBaseSeconds,
+                    IsTopQuestComplete(enemy));
+                var capRemaining = SummonerHasteRules.EffectiveCooldown(capEffectiveBase, HasteFor(enemy));
 
                 var capUpAt = TeleportCooldownRules.TransformationGameTime + capRemaining;
                 var cappedDuration = Math.Max(0, capUpAt - usage.StartedAtGameTime);
@@ -603,6 +660,11 @@ public sealed class CooldownEngine
         _runeHasteMarks.RemoveWhere(key => !byKey.ContainsKey(key));
         _topQuestMarks.RemoveWhere(key => !byKey.ContainsKey(key));
         _botQuestMarks.RemoveWhere(key => !byKey.ContainsKey(key));
+        foreach (var key in _levelOverrides.Keys.Where(key => !byKey.ContainsKey(key)).ToList())
+        {
+            _levelOverrides.Remove(key);
+        }
+
         foreach (var key in _lastHasteBoots.Keys.Where(key => !byKey.ContainsKey(key)).ToList())
         {
             _lastHasteBoots.Remove(key);
@@ -648,6 +710,7 @@ public sealed class CooldownEngine
         _itemUsages.Clear();
         _reservedItemIds.Clear();
         _runeHasteMarks.Clear();
+        _levelOverrides.Clear();
         ClearRoleQuestState();
         IsRuneCheckComplete = false;
         RoleQuestsEnabled = false;
