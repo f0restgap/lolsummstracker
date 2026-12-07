@@ -48,12 +48,38 @@ public sealed record SpellUsage(
 }
 
 /// <summary>
+/// A recorded tracked-item usage. Like a spell usage, the stored value is the up-time on the game
+/// clock, so remaining time is derived and cannot drift.
+/// </summary>
+public sealed record ItemUsage(
+    string PlayerKey,
+    int ItemId,
+    double StartedAtGameTime,
+    double DurationSeconds,
+    DateTimeOffset TriggeredAtUtc)
+{
+    /// <summary>The item's base cooldown at cast, before item haste.</summary>
+    public double BaseCooldownSeconds { get; init; }
+
+    public double UpAtGameTime => StartedAtGameTime + DurationSeconds;
+
+    public double RemainingSeconds(double gameTime) => Math.Max(0, UpAtGameTime - gameTime);
+
+    public bool IsExpired(double gameTime) => gameTime >= UpAtGameTime;
+
+    public ItemUsage Reanchor(double gameTime) => this with { StartedAtGameTime = gameTime };
+}
+
+/// <summary>
 /// Tracks enemy summoner spell cooldowns: a click starts one, a repeat click after the debounce
-/// cancels it, and expiry is derived from the game clock.
+/// cancels it, and expiry is derived from the game clock. Tracked items follow the same click-driven
+/// lifecycle but are keyed by item id rather than a spell slot.
 /// </summary>
 public sealed class CooldownEngine
 {
     private readonly Dictionary<string, SpellUsage> _usages = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, ItemUsage> _itemUsages = new(StringComparer.Ordinal);
+    private readonly List<int> _reservedItemIds = new();
     private readonly HashSet<string> _runeHasteMarks = new(StringComparer.Ordinal);
     private readonly HashSet<string> _topQuestMarks = new(StringComparer.Ordinal);
     private readonly HashSet<string> _botQuestMarks = new(StringComparer.Ordinal);
@@ -69,6 +95,15 @@ public sealed class CooldownEngine
 
     public IReadOnlyCollection<SpellUsage> Usages => _usages.Values;
 
+    public IReadOnlyCollection<ItemUsage> ItemUsages => _itemUsages.Values;
+
+    /// <summary>
+    /// Tracked item ids whose column has been reserved for the current match, in catalog order.
+    /// Once reserved, an item stays reserved until the match ends, so the overlay width does not
+    /// change on every purchase or sale.
+    /// </summary>
+    public IReadOnlyList<int> ReservedItemIds => _reservedItemIds;
+
     public bool IsRuneCheckComplete { get; private set; }
 
     /// <summary>Role quests are available only where Summoner's Rift assigns positions.</summary>
@@ -83,6 +118,50 @@ public sealed class CooldownEngine
 
     public double RemainingSeconds(string playerKey, SpellSlot slot, double gameTime) =>
         TryGetRunning(playerKey, slot, out var usage) ? usage.RemainingSeconds(gameTime) : 0;
+
+    public static string ItemKey(string playerKey, int itemId) => $"{playerKey}|item:{itemId}";
+
+    public bool TryGetRunningItem(string playerKey, int itemId, out ItemUsage usage) =>
+        _itemUsages.TryGetValue(ItemKey(playerKey, itemId), out usage!) && usage is not null;
+
+    public double RemainingItemSeconds(string playerKey, int itemId, double gameTime) =>
+        TryGetRunningItem(playerKey, itemId, out var usage) ? usage.RemainingSeconds(gameTime) : 0;
+
+    /// <summary>
+    /// Starts or cancels a tracked item's cooldown. The game never reports item activation, so a
+    /// click is the only start; ownership only decides whether the item can be tracked at all.
+    /// </summary>
+    public CellClickResult ClickItem(PlayerState enemy, int itemId, double gameTime, DateTimeOffset nowUtc)
+    {
+        var key = ItemKey(enemy.Key, itemId);
+
+        if (_itemUsages.TryGetValue(key, out var running))
+        {
+            if (nowUtc - running.TriggeredAtUtc < CancelDebounce)
+            {
+                return CellClickResult.Ignored;
+            }
+
+            _itemUsages.Remove(key);
+            return CellClickResult.Cancelled;
+        }
+
+        if (!enemy.ItemIds.Contains(itemId) || !TrackedItemTable.TryGet(itemId, out var baseSeconds))
+        {
+            return CellClickResult.Unsupported;
+        }
+
+        var duration = ItemHasteRules.EffectiveCooldown(baseSeconds, ItemHasteFor(enemy));
+        _itemUsages[key] = new ItemUsage(enemy.Key, itemId, gameTime, duration, nowUtc)
+        {
+            BaseCooldownSeconds = baseSeconds,
+        };
+        return CellClickResult.Started;
+    }
+
+    /// <summary>Item haste for the enemy, including the Cosmic Insight rune mark.</summary>
+    public int ItemHasteFor(PlayerState enemy) =>
+        ItemHasteRules.FromRuneMark(IsRuneHasteMarked(enemy.Key));
 
     public CellClickResult Click(PlayerState enemy, SpellSlot slot, double gameTime, DateTimeOffset nowUtc)
     {
@@ -323,6 +402,42 @@ public sealed class CooldownEngine
                 _usages[pair.Key] = updated;
             }
         }
+
+        RecomputeItemUsages(enemy, gameTime);
+    }
+
+    private void RecomputeItemUsages(PlayerState enemy, double gameTime)
+    {
+        var haste = ItemHasteFor(enemy);
+
+        foreach (var pair in _itemUsages.ToList())
+        {
+            var usage = pair.Value;
+            if (!string.Equals(usage.PlayerKey, enemy.Key, StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            if (!enemy.ItemIds.Contains(usage.ItemId) || !TryResolveStoredItemBase(usage, out var baseSeconds))
+            {
+                _itemUsages.Remove(pair.Key);
+                continue;
+            }
+
+            var updated = usage with
+            {
+                DurationSeconds = ItemHasteRules.EffectiveCooldown(baseSeconds, haste),
+            };
+
+            if (updated.IsExpired(gameTime))
+            {
+                _itemUsages.Remove(pair.Key);
+            }
+            else
+            {
+                _itemUsages[pair.Key] = updated;
+            }
+        }
     }
 
     private static bool TryResolveStoredBase(SpellUsage usage, out double baseSeconds)
@@ -334,6 +449,17 @@ public sealed class CooldownEngine
         }
 
         return BaseCooldownTable.TryGet(usage.SpellKey, out baseSeconds);
+    }
+
+    private static bool TryResolveStoredItemBase(ItemUsage usage, out double baseSeconds)
+    {
+        if (usage.BaseCooldownSeconds > 0)
+        {
+            baseSeconds = usage.BaseCooldownSeconds;
+            return true;
+        }
+
+        return TrackedItemTable.TryGet(usage.ItemId, out baseSeconds);
     }
 
     /// <summary>
@@ -353,6 +479,7 @@ public sealed class CooldownEngine
         var gameTime = snapshot.GameTime;
         var wasRoleQuestsEnabled = RoleQuestsEnabled;
         RoleQuestsEnabled = RoleQuestRules.IsEnabled(snapshot.GameMode, snapshot.MapNumber);
+        ReserveTrackedItems(byKey.Values);
 
         if (!RoleQuestsEnabled)
         {
@@ -449,6 +576,30 @@ public sealed class CooldownEngine
             }
         }
 
+        foreach (var pair in _itemUsages.ToList())
+        {
+            var usage = pair.Value;
+
+            if (!byKey.TryGetValue(usage.PlayerKey, out var enemy)
+                || !enemy.ItemIds.Contains(usage.ItemId)
+                || !TryResolveStoredItemBase(usage, out _))
+            {
+                _itemUsages.Remove(pair.Key);
+                continue;
+            }
+
+            if (usage.IsExpired(gameTime))
+            {
+                _itemUsages.Remove(pair.Key);
+                continue;
+            }
+
+            if (usage.StartedAtGameTime > gameTime)
+            {
+                _itemUsages[pair.Key] = usage.Reanchor(gameTime);
+            }
+        }
+
         _runeHasteMarks.RemoveWhere(key => !byKey.ContainsKey(key));
         _topQuestMarks.RemoveWhere(key => !byKey.ContainsKey(key));
         _botQuestMarks.RemoveWhere(key => !byKey.ContainsKey(key));
@@ -463,11 +614,39 @@ public sealed class CooldownEngine
         }
     }
 
+    private void ReserveTrackedItems(IEnumerable<PlayerState> enemies)
+    {
+        var reserved = new HashSet<int>(_reservedItemIds);
+        foreach (var enemy in enemies)
+        {
+            foreach (var itemId in enemy.ItemIds)
+            {
+                if (TrackedItemTable.IsTracked(itemId))
+                {
+                    reserved.Add(itemId);
+                }
+            }
+        }
+
+        _reservedItemIds.Clear();
+        foreach (var itemId in TrackedItemTable.ItemIds)
+        {
+            if (reserved.Contains(itemId))
+            {
+                _reservedItemIds.Add(itemId);
+            }
+        }
+    }
+
     public void Cancel(string playerKey, SpellSlot slot) => _usages.Remove(Key(playerKey, slot));
+
+    public void CancelItem(string playerKey, int itemId) => _itemUsages.Remove(ItemKey(playerKey, itemId));
 
     public void Clear()
     {
         _usages.Clear();
+        _itemUsages.Clear();
+        _reservedItemIds.Clear();
         _runeHasteMarks.Clear();
         ClearRoleQuestState();
         IsRuneCheckComplete = false;

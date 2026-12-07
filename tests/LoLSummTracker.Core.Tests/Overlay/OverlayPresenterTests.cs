@@ -9,8 +9,9 @@ public sealed class OverlayPresenterTests
     private static readonly DateTimeOffset T0 = new(2026, 1, 1, 12, 0, 0, TimeSpan.Zero);
 
     private static PlayerState Enemy(string champion, string position, string position2 = "MIDDLE",
-        string spellOne = SummonerSpells.Flash, string spellTwo = SummonerSpells.Ignite) =>
-        new(champion, position, "CHAOS", false, 9, Array.Empty<int>(),
+        string spellOne = SummonerSpells.Flash, string spellTwo = SummonerSpells.Ignite,
+        int[]? items = null) =>
+        new(champion, position, "CHAOS", false, 9, items ?? Array.Empty<int>(),
             new RuneSelection(8010, 8000, 8400), spellOne, spellTwo, null, null);
 
     private static IReadOnlyList<PlayerState> FiveEnemies() => new[]
@@ -260,5 +261,102 @@ public sealed class OverlayPresenterTests
         Assert.Equal(string.Empty, view.Rows[1].One.TimeText);
         Assert.Equal(CellState.Unsupported, view.Rows[5].One.State);
         Assert.Null(view.Rows[5].One.SpellKey);
+    }
+
+    [Fact]
+    public void RowsCarryOneItemCellPerReservedItemInCatalogOrder()
+    {
+        var darius = Enemy("Darius", "TOP", spellTwo: SummonerSpells.Teleport,
+            items: new[] { TrackedItemTable.GuardianAngel });
+        var viktor = Enemy("Viktor", "MIDDLE", items: new[] { TrackedItemTable.ZhonyasHourglass });
+        var enemies = new[] { darius, viktor };
+        var engine = new CooldownEngine();
+        engine.Reconcile(new MatchSnapshot("CLASSIC", 11, 100, enemies), enemies);
+
+        var view = OverlayPresenter.Build(enemies, engine, 100, MatchStatus.InMatch);
+
+        Assert.Equal(
+            new[] { TrackedItemTable.ZhonyasHourglass, TrackedItemTable.GuardianAngel },
+            view.TrackedItemIds);
+        var dariusRow = view.Rows.Single(row => row.PlayerKey == darius.Key);
+        var viktorRow = view.Rows.Single(row => row.PlayerKey == viktor.Key);
+        Assert.Equal(
+            new[] { TrackedItemTable.ZhonyasHourglass, TrackedItemTable.GuardianAngel },
+            dariusRow.Items.Select(item => item.ItemId));
+        Assert.Equal(ItemCellState.Hidden, dariusRow.Items[0].State);
+        Assert.Equal(ItemCellState.Idle, dariusRow.Items[1].State);
+        Assert.Equal(ItemCellState.Idle, viktorRow.Items[0].State);
+        Assert.Equal(ItemCellState.Hidden, viktorRow.Items[1].State);
+    }
+
+    [Fact]
+    public void ItemCellRunsAndFollowsTheDisplayMode()
+    {
+        var viktor = Enemy("Viktor", "MIDDLE", items: new[] { TrackedItemTable.ZhonyasHourglass });
+        var engine = new CooldownEngine();
+        engine.ClickItem(viktor, TrackedItemTable.ZhonyasHourglass, 100, T0);
+
+        var remaining = OverlayPresenter.Build(new[] { viktor }, engine, 100, MatchStatus.InMatch);
+        var item = Assert.Single(Assert.Single(remaining.Rows).Items);
+        Assert.Equal(ItemCellState.Running, item.State);
+        Assert.Equal("2:00", item.TimeText);
+
+        var upTime = OverlayPresenter.Build(
+            new[] { viktor }, engine, 100, MatchStatus.InMatch, showUpTimes: true);
+        Assert.Equal("3:40", upTime.Rows[0].Items[0].TimeText);
+    }
+
+    [Fact]
+    public void ItemCellReturnsToIdleAfterExpiry()
+    {
+        var viktor = Enemy("Viktor", "MIDDLE", items: new[] { TrackedItemTable.ZhonyasHourglass });
+        var engine = new CooldownEngine();
+        engine.ClickItem(viktor, TrackedItemTable.ZhonyasHourglass, 100, T0);
+
+        var view = OverlayPresenter.Build(new[] { viktor }, engine, 220, MatchStatus.InMatch);
+
+        var item = Assert.Single(Assert.Single(view.Rows).Items);
+        Assert.Equal(ItemCellState.Idle, item.State);
+        Assert.Equal(string.Empty, item.TimeText);
+    }
+
+    [Fact]
+    public void ReservedItemColumnSurvivesTheItemBeingSold()
+    {
+        var withItem = Enemy("Viktor", "MIDDLE", items: new[] { TrackedItemTable.ZhonyasHourglass });
+        var withoutItem = Enemy("Viktor", "MIDDLE");
+        var engine = new CooldownEngine();
+        engine.Reconcile(new MatchSnapshot("CLASSIC", 11, 100, new[] { withItem }), new[] { withItem });
+
+        var before = OverlayPresenter.Build(new[] { withItem }, engine, 100, MatchStatus.InMatch);
+        Assert.Equal(ItemCellState.Idle, Assert.Single(Assert.Single(before.Rows).Items).State);
+
+        var after = OverlayPresenter.Build(new[] { withoutItem }, engine, 110, MatchStatus.InMatch);
+        var item = Assert.Single(Assert.Single(after.Rows).Items);
+        Assert.Equal(TrackedItemTable.ZhonyasHourglass, item.ItemId);
+        Assert.Equal(ItemCellState.Hidden, item.State);
+    }
+
+    [Fact]
+    public void MockRosterIncludesBothTrackedItems()
+    {
+        var snapshot = MockMatchDataSource.BuildSnapshot(100);
+        var enemies = RosterResolver.Resolve(snapshot).Enemies;
+        var engine = new CooldownEngine();
+        engine.Reconcile(snapshot, enemies);
+
+        var view = OverlayPresenter.Build(enemies, engine, 100, MatchStatus.InMatch);
+
+        Assert.Equal(
+            new[] { TrackedItemTable.ZhonyasHourglass, TrackedItemTable.GuardianAngel },
+            view.TrackedItemIds);
+        Assert.Contains(
+            view.Rows,
+            row => row.Items.Any(item =>
+                item.ItemId == TrackedItemTable.ZhonyasHourglass && item.IsOwned));
+        Assert.Contains(
+            view.Rows,
+            row => row.Items.Any(item =>
+                item.ItemId == TrackedItemTable.GuardianAngel && item.IsOwned));
     }
 }

@@ -388,4 +388,187 @@ public sealed class CooldownEngineTests
         engine.CancelDebounce = TimeSpan.FromMilliseconds(300);
         Assert.Equal(CellClickResult.Cancelled, engine.Click(enemy, SpellSlot.One, 100.4, T0.AddMilliseconds(600)));
     }
+
+    [Fact]
+    public void TrackedItemBaseCooldownsAreKnown()
+    {
+        Assert.True(TrackedItemTable.TryGet(TrackedItemTable.ZhonyasHourglass, out var zhonyas));
+        Assert.True(TrackedItemTable.TryGet(TrackedItemTable.GuardianAngel, out var guardianAngel));
+        Assert.Equal(120d, zhonyas);
+        Assert.Equal(300d, guardianAngel);
+    }
+
+    [Fact]
+    public void ItemClickStartsFromTheBaseCooldown()
+    {
+        var engine = new CooldownEngine();
+        var enemy = Enemy(items: new[] { TrackedItemTable.ZhonyasHourglass });
+
+        Assert.Equal(
+            CellClickResult.Started,
+            engine.ClickItem(enemy, TrackedItemTable.ZhonyasHourglass, 100, T0));
+        Assert.Equal(120d, Assert.Single(engine.ItemUsages).DurationSeconds, 3);
+    }
+
+    [Fact]
+    public void ItemClickRequiresOwnership()
+    {
+        var engine = new CooldownEngine();
+        var enemy = Enemy();
+
+        Assert.Equal(
+            CellClickResult.Unsupported,
+            engine.ClickItem(enemy, TrackedItemTable.ZhonyasHourglass, 100, T0));
+        Assert.Empty(engine.ItemUsages);
+    }
+
+    [Fact]
+    public void UntrackedItemCannotStart()
+    {
+        var engine = new CooldownEngine();
+        var enemy = Enemy(items: new[] { 9999 });
+
+        Assert.Equal(CellClickResult.Unsupported, engine.ClickItem(enemy, 9999, 100, T0));
+        Assert.Empty(engine.ItemUsages);
+    }
+
+    [Fact]
+    public void RepeatItemClickInsideTheDebounceWindowIsIgnored()
+    {
+        var engine = new CooldownEngine(TimeSpan.FromMilliseconds(1000));
+        var enemy = Enemy(items: new[] { TrackedItemTable.GuardianAngel });
+
+        engine.ClickItem(enemy, TrackedItemTable.GuardianAngel, 100, T0);
+
+        Assert.Equal(
+            CellClickResult.Ignored,
+            engine.ClickItem(enemy, TrackedItemTable.GuardianAngel, 100.2, T0.AddMilliseconds(200)));
+        Assert.True(engine.TryGetRunningItem(enemy.Key, TrackedItemTable.GuardianAngel, out _));
+    }
+
+    [Fact]
+    public void RepeatItemClickAfterTheDebounceWindowCancels()
+    {
+        var engine = new CooldownEngine(TimeSpan.FromMilliseconds(1000));
+        var enemy = Enemy(items: new[] { TrackedItemTable.ZhonyasHourglass });
+
+        engine.ClickItem(enemy, TrackedItemTable.ZhonyasHourglass, 100, T0);
+
+        Assert.Equal(
+            CellClickResult.Cancelled,
+            engine.ClickItem(enemy, TrackedItemTable.ZhonyasHourglass, 100.5, T0.AddMilliseconds(1200)));
+        Assert.Empty(engine.ItemUsages);
+    }
+
+    [Fact]
+    public void ItemHasteShortsTheItemCooldown()
+    {
+        var engine = new CooldownEngine();
+        var enemy = Enemy(items: new[] { TrackedItemTable.ZhonyasHourglass });
+        engine.SetRuneHasteMark(enemy, true, 100);
+
+        engine.ClickItem(enemy, TrackedItemTable.ZhonyasHourglass, 100, T0);
+
+        Assert.Equal(120d / 1.10, Assert.Single(engine.ItemUsages).DurationSeconds, 3);
+    }
+
+    [Fact]
+    public void MarkingRuneHasteRecomputesARunningItemCooldown()
+    {
+        var engine = new CooldownEngine();
+        var enemy = Enemy(items: new[] { TrackedItemTable.ZhonyasHourglass });
+        engine.ClickItem(enemy, TrackedItemTable.ZhonyasHourglass, 100, T0);
+
+        engine.SetRuneHasteMark(enemy, true, 110);
+
+        var usage = Assert.Single(engine.ItemUsages);
+        Assert.Equal(100d, usage.StartedAtGameTime, 3);
+        Assert.Equal(120d / 1.10, usage.DurationSeconds, 3);
+    }
+
+    [Fact]
+    public void SellingTheItemDropsTheUsageButKeepsTheReservation()
+    {
+        var engine = new CooldownEngine();
+        var withItem = Enemy(items: new[] { TrackedItemTable.ZhonyasHourglass });
+        var withoutItem = Enemy();
+        engine.Reconcile(Snapshot(100, withItem), new[] { withItem });
+        engine.ClickItem(withItem, TrackedItemTable.ZhonyasHourglass, 100, T0);
+
+        engine.Reconcile(Snapshot(110, withoutItem), new[] { withoutItem });
+
+        Assert.Empty(engine.ItemUsages);
+        Assert.Equal(new[] { TrackedItemTable.ZhonyasHourglass }, engine.ReservedItemIds);
+    }
+
+    [Fact]
+    public void ExpiredItemUsagesAreDroppedOnReconcile()
+    {
+        var engine = new CooldownEngine();
+        var enemy = Enemy(items: new[] { TrackedItemTable.ZhonyasHourglass });
+        engine.ClickItem(enemy, TrackedItemTable.ZhonyasHourglass, 100, T0);
+
+        engine.Reconcile(Snapshot(200, enemy), new[] { enemy });
+        Assert.Single(engine.ItemUsages);
+
+        engine.Reconcile(Snapshot(220, enemy), new[] { enemy });
+        Assert.Empty(engine.ItemUsages);
+    }
+
+    [Fact]
+    public void BackwardsClockJumpReanchorsAnItemUsage()
+    {
+        var engine = new CooldownEngine();
+        var enemy = Enemy(items: new[] { TrackedItemTable.ZhonyasHourglass });
+        engine.ClickItem(enemy, TrackedItemTable.ZhonyasHourglass, 600, T0);
+
+        engine.Reconcile(Snapshot(120, enemy), new[] { enemy });
+
+        var usage = Assert.Single(engine.ItemUsages);
+        Assert.Equal(120d, usage.StartedAtGameTime, 3);
+        Assert.Equal(240d, usage.UpAtGameTime, 3);
+    }
+
+    [Fact]
+    public void ItemUsageIsDroppedWhenTheEnemyLeavesTheRoster()
+    {
+        var engine = new CooldownEngine();
+        var enemy = Enemy(items: new[] { TrackedItemTable.ZhonyasHourglass });
+        engine.ClickItem(enemy, TrackedItemTable.ZhonyasHourglass, 100, T0);
+
+        engine.Reconcile(Snapshot(110), Array.Empty<PlayerState>());
+
+        Assert.Empty(engine.ItemUsages);
+    }
+
+    [Fact]
+    public void ItemAndSpellUsagesAreIndependent()
+    {
+        var engine = new CooldownEngine();
+        var enemy = Enemy(items: new[] { TrackedItemTable.GuardianAngel });
+        engine.Click(enemy, SpellSlot.One, 100, T0);
+        engine.ClickItem(enemy, TrackedItemTable.GuardianAngel, 100, T0);
+
+        Assert.Single(engine.Usages);
+        Assert.Single(engine.ItemUsages);
+
+        engine.CancelItem(enemy.Key, TrackedItemTable.GuardianAngel);
+
+        Assert.Single(engine.Usages);
+        Assert.Empty(engine.ItemUsages);
+    }
+
+    [Fact]
+    public void ClearResetsItemState()
+    {
+        var engine = new CooldownEngine();
+        var enemy = Enemy(items: new[] { TrackedItemTable.GuardianAngel });
+        engine.Reconcile(Snapshot(100, enemy), new[] { enemy });
+        engine.ClickItem(enemy, TrackedItemTable.GuardianAngel, 100, T0);
+
+        engine.Clear();
+
+        Assert.Empty(engine.ItemUsages);
+        Assert.Empty(engine.ReservedItemIds);
+    }
 }
