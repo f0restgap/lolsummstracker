@@ -77,6 +77,14 @@ public sealed class AppController : IDisposable
         return result;
     }
 
+    public CellClickResult ClickItem(PlayerState enemy, int itemId)
+    {
+        var gameTime = _poller.Current?.GameTime ?? 0;
+        var result = Engine.ClickItem(enemy, itemId, gameTime, DateTimeOffset.UtcNow);
+        RaiseStateChanged();
+        return result;
+    }
+
     public void ToggleRuneHaste(PlayerState enemy)
     {
         var gameTime = _poller.Current?.GameTime ?? 0;

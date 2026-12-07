@@ -18,6 +18,21 @@ public sealed record CellView(string? SpellKey, string TimeText, CellState State
     public int? ItemIconId { get; init; }
 }
 
+public enum ItemCellState
+{
+    /// <summary>A reserved column this enemy does not own; the cell is blank but keeps its width.</summary>
+    Hidden,
+    Idle,
+    Running,
+}
+
+public sealed record ItemCellView(int ItemId, ItemCellState State, string TimeText)
+{
+    public bool IsRunning => State == ItemCellState.Running;
+
+    public bool IsOwned => State != ItemCellState.Hidden;
+}
+
 public sealed record RoleQuestBadgeView(int IconItemId, bool Complete, bool Interactive);
 
 public sealed record EnemyRowView(
@@ -32,12 +47,19 @@ public sealed record EnemyRowView(
 
     /// <summary>The compact Top or Bot role-quest badge shown on the portrait.</summary>
     public RoleQuestBadgeView? RoleQuestBadge { get; init; }
+
+    /// <summary>One tracked-item cell per reserved item, in catalog order.</summary>
+    public IReadOnlyList<ItemCellView> Items { get; init; } = Array.Empty<ItemCellView>();
 }
 
 public sealed record OverlayView(
     IReadOnlyList<EnemyRowView> Rows,
     bool ShowRows,
-    bool RuneCheckActive);
+    bool RuneCheckActive)
+{
+    /// <summary>Tracked item columns reserved for this match, in catalog order.</summary>
+    public IReadOnlyList<int> TrackedItemIds { get; init; } = Array.Empty<int>();
+}
 
 /// <summary>
 /// Turns engine state into exactly what the overlay shows, so the rendering rules are verifiable
@@ -57,18 +79,46 @@ public static class OverlayPresenter
             return new OverlayView(Array.Empty<EnemyRowView>(), false, false);
         }
 
+        var trackedItemIds = TrackedItemIds(enemies, engine);
         var rows = enemies
-            .Select(enemy => BuildRow(enemy, engine, gameTime, showUpTimes))
+            .Select(enemy => BuildRow(enemy, engine, gameTime, showUpTimes, trackedItemIds))
             .ToList();
 
-        return new OverlayView(rows, true, !engine.IsRuneCheckComplete);
+        return new OverlayView(rows, true, !engine.IsRuneCheckComplete)
+        {
+            TrackedItemIds = trackedItemIds,
+        };
+    }
+
+    /// <summary>
+    /// The item columns the overlay should reserve: everything the engine has already reserved this
+    /// match plus any tracked item the current roster owns. Catalog order keeps every row aligned.
+    /// </summary>
+    private static IReadOnlyList<int> TrackedItemIds(
+        IReadOnlyList<PlayerState> enemies,
+        CooldownEngine engine)
+    {
+        var reserved = new HashSet<int>(engine.ReservedItemIds);
+        foreach (var enemy in enemies)
+        {
+            foreach (var itemId in enemy.ItemIds)
+            {
+                if (TrackedItemTable.IsTracked(itemId))
+                {
+                    reserved.Add(itemId);
+                }
+            }
+        }
+
+        return TrackedItemTable.ItemIds.Where(reserved.Contains).ToList();
     }
 
     private static EnemyRowView BuildRow(
         PlayerState enemy,
         CooldownEngine engine,
         double gameTime,
-        bool showUpTimes)
+        bool showUpTimes,
+        IReadOnlyList<int> trackedItemIds)
     {
         var roleQuestsVisible = engine.RoleQuestsEnabled && GamePositions.IsAssigned(enemy.Position);
         var quest = roleQuestsVisible && enemy.SpellId(SpellSlot.Three) is not null
@@ -103,7 +153,31 @@ public static class OverlayPresenter
         {
             Quest = quest,
             RoleQuestBadge = badge,
+            Items = trackedItemIds
+                .Select(itemId => BuildItemCell(enemy, itemId, engine, gameTime, showUpTimes))
+                .ToList(),
         };
+    }
+
+    private static ItemCellView BuildItemCell(
+        PlayerState enemy,
+        int itemId,
+        CooldownEngine engine,
+        double gameTime,
+        bool showUpTimes)
+    {
+        if (!enemy.ItemIds.Contains(itemId))
+        {
+            return new ItemCellView(itemId, ItemCellState.Hidden, string.Empty);
+        }
+
+        if (engine.TryGetRunningItem(enemy.Key, itemId, out var usage) && !usage.IsExpired(gameTime))
+        {
+            var seconds = showUpTimes ? usage.UpAtGameTime : usage.RemainingSeconds(gameTime);
+            return new ItemCellView(itemId, ItemCellState.Running, FormatClock(seconds));
+        }
+
+        return new ItemCellView(itemId, ItemCellState.Idle, string.Empty);
     }
 
     private static CellView BuildCell(

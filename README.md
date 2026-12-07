@@ -2,8 +2,9 @@
 
 A personal-use Windows overlay that tracks enemy **summoner spell cooldowns** and shows live,
 accurately adjusted remaining time over the game — including summoner haste from the enemy's items,
-confirmed runes, and Summoner's Rift role-quest rewards. It shows you who is gankable while their
-summoner spells are down.
+confirmed runes, and Summoner's Rift role-quest rewards. It also tracks click-started cooldowns for
+important enemy items such as Zhonya's Hourglass and Guardian Angel. It shows you who is gankable
+while their summoner spells and defensive items are down.
 
 ## Requirements
 
@@ -71,11 +72,12 @@ dotnet run --project src/LoLSummTracker.App -- --mock
 The tray icon and the About panel both say when mock data is in use. The mock overlay starts in the
 rune-check phase, so you can mark a row and see the shortened timer without a real match. Its roster
 also shows a Top enemy without Teleport (third spell cell), a Bot enemy with boots in the role-quest
-slot, and a Mid enemy holding Crimson Lucidity.
+slot, a Mid enemy holding Crimson Lucidity, and enemies holding Zhonya's Hourglass and Guardian Angel.
 
 | Action | How |
 | --- | --- |
 | Start a cooldown | Left-click the spell cell for that enemy and spell |
+| Start an item cooldown | Left-click the item cell beside the spell cells (Zhonya's, Guardian Angel) |
 | Cancel a cooldown | Click the same cell again after the cancel debounce (default 1000 ms) |
 | Switch time display | Click the clock in the overlay header; the choice persists across launches |
 | Mark rune haste | Left-click the Cosmic Insight icon at the end of the enemy's row during the rune check |
@@ -101,6 +103,14 @@ cannot be downloaded, the slot shows a neutral placeholder and tracking continue
 did not take Teleport gets a third cell for the Top quest's bonus Unleashed Teleport, drawn with item
 icon 1220. That row's three cells are slightly narrower, so they occupy the same width as every
 other row's two cells and no empty spell column is left behind.
+
+Tracked items get their own cells between the spell cells and the rune control. Zhonya's Hourglass
+(3157) and Guardian Angel (3026) appear when an enemy owns one, using the same idle/running/placeholder
+behavior as spells. The game never reports item cooldowns or activation, so a click starts the timer;
+Guardian Angel stays idle on purchase and should be clicked after it procs. Selling the item removes
+its timer, while the item's column stays reserved for the rest of the match so the overlay does not
+resize on every purchase or sale. If a new column would push the overlay past the screen edge, it is
+re-clamped into the work area.
 
 Role-quest badges are small icons on the portrait: the Top reward icon (1221) for a Top enemy holding
 Teleport, and the Bot reward icon (1207) for a Bot enemy. They are dim when the quest is open and lit
@@ -145,6 +155,30 @@ Tray → **Rune check…** to reopen it; the controls return and the overlay wid
 
 A forgotten mark, or pressing **DONE** too early, leaves that enemy on the base cooldown, so the
 timer runs *late* by up to ~46 s on Flash. That is deliberate: a confirmed value beats a guess.
+
+### Item cooldowns
+
+Item cooldowns use item haste, not summoner spell haste or ability haste:
+
+```
+effective = base / (1 + itemHaste / 100)
+```
+
+| Item | Base cooldown | Notes |
+| --- | --- | --- |
+| Zhonya's Hourglass (3157) | 120 s | Click after the stasis |
+| Guardian Angel (3026) | 300 s | Click after it procs, not on purchase |
+
+Cosmic Insight is the only item-haste source this build tracks: **+10** item haste, applied whenever the
+enemy is marked during the rune check. It also supplies its separate **+18** summoner spell haste.
+Other minor-rune item haste cannot be read from the API and is not guessed, so an unmarked enemy's
+item timers can run long rather than short. Marking or unmarking during a running item cooldown
+recalculates that timer from its original start.
+
+The game reports item ownership but never an item cooldown or activation, so every item timer is
+started by a click. An item cell exists only while the enemy owns the item; selling it discards the
+timer. The column itself is reserved for the rest of the match, and a row without the item leaves it
+blank so the rune control stays aligned.
 
 ### Role quests
 
@@ -199,9 +233,14 @@ constants, one file each:
    `https://ddragon.leagueoflegends.com/cdn/<version>/data/en_US/item.json` and the Cosmic Insight
    text in `.../runesReforged.json`. If an upgraded or variant haste item appears under a new id,
    add it here or it will not be counted.
-3. `src/LoLSummTracker.Core/Game/TeleportCooldownRules.cs` — Teleport's 10:00 transformation,
+3. `src/LoLSummTracker.Core/Game/TrackedItemTable.cs` — tracked item ids and their base cooldowns.
+   Use `effect.Effect3Amount` from the Data Dragon `item.json` entry (Zhonya's 120 s, Guardian Angel
+   300 s at the recorded patch).
+4. `src/LoLSummTracker.Core/Game/ItemHasteRules.cs` — item-haste values separate from summoner
+   spell haste; Cosmic Insight currently supplies +10 item haste.
+5. `src/LoLSummTracker.Core/Game/TeleportCooldownRules.cs` — Teleport's 10:00 transformation,
    the Unleashed level curve, and the Top quest reduction.
-4. `src/LoLSummTracker.Core/Game/RoleQuestRules.cs` — the role-quest item ids, the bonus Teleport
+6. `src/LoLSummTracker.Core/Game/RoleQuestRules.cs` — the role-quest item ids, the bonus Teleport
    base and icon ids, and which boots count as haste boots. Check the role-quest item descriptions
    when Riot renumbers a reward.
 
@@ -232,6 +271,7 @@ keys and no telemetry.
 ## What this deliberately does not do
 
 - Read game memory, inject into the game process, or hook input.
+- Read enemy item cooldowns or activation; item timers are click-started like summoner spells.
 - Synthesise keystrokes or paste into the client. The client blocks both anyway; see the note above.
 - Track ally or enemy ultimate cooldowns (prohibited by Riot's game-integrity policy).- Support maps or modes other than Summoner's Rift.
 - Sell, monetise, or promote the tool. Releases are published on this repository only, as a personal

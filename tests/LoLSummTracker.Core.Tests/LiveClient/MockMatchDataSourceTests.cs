@@ -46,6 +46,16 @@ public sealed class MockMatchDataSourceTests
     }
 
     [Fact]
+    public async Task RosterOwnsBothTrackedItems()
+    {
+        var source = new MockMatchDataSource(elapsedSeconds: () => 0);
+        var roster = RosterResolver.Resolve((await source.GetSnapshotAsync())!);
+
+        Assert.Contains(roster.Enemies, enemy => enemy.ItemIds.Contains(TrackedItemTable.ZhonyasHourglass));
+        Assert.Contains(roster.Enemies, enemy => enemy.ItemIds.Contains(TrackedItemTable.GuardianAngel));
+    }
+
+    [Fact]
     public async Task GameTimeAdvancesSoTimersTick()
     {
         var elapsed = 0d;
