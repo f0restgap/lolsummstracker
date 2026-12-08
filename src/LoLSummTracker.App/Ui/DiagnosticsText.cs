@@ -29,7 +29,7 @@ public static class DiagnosticsText
 
         builder.AppendLine($"Mode: {snapshot.GameMode}   Map: {snapshot.MapNumber}   Game time: {snapshot.GameTime:0}s");
         builder.AppendLine($"Supported mode: {snapshot.IsSupportedMode}   Role quests: {controller.Engine.RoleQuestsEnabled}");
-        builder.AppendLine($"Tracked item columns: [{string.Join(",", controller.Engine.ReservedItemIds)}]");
+        builder.AppendLine($"Tracked item slots: {controller.Engine.ReservedItemSlots}");
         if (!snapshot.IsSupportedMode)
         {
             builder.AppendLine($"Not tracked: {GameModes.DescribeUnsupported(snapshot.GameMode, snapshot.MapNumber)}");

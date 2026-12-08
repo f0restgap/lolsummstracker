@@ -106,13 +106,15 @@ did not take Teleport gets a third cell for the Top quest's bonus Unleashed Tele
 icon 1220. That row's three cells are slightly narrower, so they occupy the same width as every
 other row's two cells and no empty spell column is left behind.
 
-Tracked items get their own cells between the spell cells and the rune control. Zhonya's Hourglass
-(3157) and Guardian Angel (3026) appear when an enemy owns one, using the same idle/running/placeholder
-behavior as spells. The game never reports item cooldowns or activation, so a click starts the timer;
-Guardian Angel stays idle on purchase and should be clicked after it procs. Selling the item removes
-its timer, while the item's column stays reserved for the rest of the match so the overlay does not
-resize on every purchase or sale. If a new column would push the overlay past the screen edge, it is
-re-clamped into the work area.
+Tracked items get cells between the spell cells and the rune control. Zhonya's Hourglass (3157) and
+Guardian Angel (3026) appear when an enemy owns one, using the same idle/running/placeholder behavior
+as spells. Item slots are shared by column, not reserved per item: the overlay keeps as many columns
+as the most tracked items any one enemy has held at once, usually one, so an enemy holding Zhonya's
+and another holding Guardian Angel use the same column. An enemy that does hold both gets two slots.
+The game never reports item cooldowns or activation, so a click starts the timer; Guardian Angel
+stays idle on purchase and should be clicked after it procs. Selling the item removes its timer and
+leaves the slot blank for the rest of the match so the overlay does not resize on every purchase or
+sale. If a new slot would push the overlay past the screen edge, it is re-clamped into the work area.
 
 Role-quest badges are small icons on the portrait: the Top reward icon (1221) for a Top enemy holding
 Teleport, and the Bot reward icon (1207) for a Bot enemy. They are dim when the quest is open and lit
@@ -197,8 +199,9 @@ recalculates that timer from its original start.
 
 The game reports item ownership but never an item cooldown or activation, so every item timer is
 started by a click. An item cell exists only while the enemy owns the item; selling it discards the
-timer. The column itself is reserved for the rest of the match, and a row without the item leaves it
-blank so the rune control stays aligned.
+timer. The reserved slots last for the rest of the match, and a row without an item leaves them
+blank so the rune control stays aligned. Slot count is the most tracked items one enemy has held at
+once, so items that are never held together share one column.
 
 ### Role quests
 

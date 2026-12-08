@@ -18,7 +18,7 @@ public static class TrackedItemTable
     public const int ZhonyasHourglass = 3157;
     public const int GuardianAngel = 3026;
 
-    /// <summary>Stable display order for item columns across the overlay.</summary>
+    /// <summary>Stable display order for item slots across the overlay.</summary>
     private static readonly int[] Order = { ZhonyasHourglass, GuardianAngel };
 
     private static readonly IReadOnlyList<int> ItemOrder = Array.AsReadOnly(Order);

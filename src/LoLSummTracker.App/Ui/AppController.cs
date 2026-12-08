@@ -61,7 +61,7 @@ public sealed class AppController : IDisposable
     /// <summary>
     /// Reconciles the engine with the newest poll. The roster is re-resolved whenever a new snapshot
     /// arrives: items, spell slots, and levels change during a match, and a roster captured once at
-    /// match start would freeze every haste value, item column, and Teleport level.
+    /// match start would freeze every haste value, item slot, and Teleport level.
     /// </summary>
     public void Tick()
     {

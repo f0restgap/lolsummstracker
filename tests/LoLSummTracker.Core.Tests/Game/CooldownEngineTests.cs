@@ -529,7 +529,33 @@ public sealed class CooldownEngineTests
         engine.Reconcile(Snapshot(110, withoutItem), new[] { withoutItem });
 
         Assert.Empty(engine.ItemUsages);
-        Assert.Equal(new[] { TrackedItemTable.ZhonyasHourglass }, engine.ReservedItemIds);
+        Assert.Equal(1, engine.ReservedItemSlots);
+    }
+
+    [Fact]
+    public void TwoEnemiesHoldingDifferentItemsShareOneReservedSlot()
+    {
+        var engine = new CooldownEngine();
+        var guardianAngel = Enemy("Darius", new[] { TrackedItemTable.GuardianAngel });
+        var zhonyas = Enemy("Viktor", new[] { TrackedItemTable.ZhonyasHourglass });
+
+        engine.Reconcile(Snapshot(100, guardianAngel, zhonyas), new[] { guardianAngel, zhonyas });
+
+        Assert.Equal(1, engine.ReservedItemSlots);
+    }
+
+    [Fact]
+    public void ReservedSlotsMatchTheMostTrackedItemsOneEnemyHeld()
+    {
+        var engine = new CooldownEngine();
+        var both = Enemy(items: new[] { TrackedItemTable.GuardianAngel, TrackedItemTable.ZhonyasHourglass });
+
+        engine.Reconcile(Snapshot(100, both), new[] { both });
+        Assert.Equal(2, engine.ReservedItemSlots);
+
+        var oneSold = both with { ItemIds = new[] { TrackedItemTable.GuardianAngel } };
+        engine.Reconcile(Snapshot(110, oneSold), new[] { oneSold });
+        Assert.Equal(2, engine.ReservedItemSlots);
     }
 
     [Fact]
@@ -600,6 +626,6 @@ public sealed class CooldownEngineTests
         engine.Clear();
 
         Assert.Empty(engine.ItemUsages);
-        Assert.Empty(engine.ReservedItemIds);
+        Assert.Equal(0, engine.ReservedItemSlots);
     }
 }
