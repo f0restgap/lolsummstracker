@@ -74,6 +74,7 @@ jobs:
 
           $shouldBuild = $true
           $retryExistingTag = $false
+          $headAlreadyReleased = $false
 
           if ($null -ne $lastTag) {
             $taggedCommit = git rev-list -n 1 $lastTag
@@ -86,9 +87,13 @@ jobs:
               if ($LASTEXITCODE -eq 0 -and $releaseJson) {
                 $release = $releaseJson | ConvertFrom-Json
               }
+              # The runner exits a pwsh step with the last native exit code, so the
+              # expected "no release yet" nonzero status must not fail the step.
+              $LASTEXITCODE = 0
               $hasAsset = $release -and (@($release.assets | Where-Object { $_.name -eq 'Gankable.exe' }).Count -gt 0)
 
               if ($release -and -not $release.isDraft -and $hasAsset) {
+                $headAlreadyReleased = $true
                 if ($env:FORCE -ne 'true') {
                   Write-Host "HEAD ($head) is already released as $lastTag; nothing to build."
                   $shouldBuild = $false
@@ -109,6 +114,25 @@ jobs:
           if ($shouldBuild) {
             Write-Host "Next nightly version: $version (project $projectVersion, latest nightly $lastVersion, retry: $retryExistingTag)"
           }
+
+          # A green run that skipped every build step is otherwise indistinguishable
+          # from one that published a nightly, so record the decision on the run page.
+          $latest = if ($lastTag) { $lastTag } else { 'none' }
+          $summary = @()
+          if (-not $shouldBuild) {
+            $summary += "Skipping the nightly build: ``master`` at ``$head`` is already published as ``$lastTag`` with ``Gankable.exe``."
+            $summary += "Run **Nightly build** from the Actions tab with ``force`` enabled to build a new version anyway."
+          }
+          elseif ($retryExistingTag) {
+            $summary += "Building **nightly-$version** at ``$head`` to finish the incomplete release of ``$lastTag``."
+          }
+          elseif ($headAlreadyReleased) {
+            $summary += "Building **nightly-$version** at ``$head`` because the run was forced; ``$lastTag`` already covers this commit."
+          }
+          else {
+            $summary += "Building **nightly-$version** at ``$head`` (csproj ``$projectVersion``, latest nightly ``$latest``)."
+          }
+          $summary | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
 
       - name: Set up .NET 11
         if: steps.version.outputs.should_build == 'true'
@@ -197,3 +221,5 @@ jobs:
             throw "Release $tag does not contain Gankable.exe."
           }
           Write-Host "Published $tag with Gankable.exe."
+          "Published **$tag**: https://github.com/$env:GH_REPO/releases/tag/$tag" |
+            Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8

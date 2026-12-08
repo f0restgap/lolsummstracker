@@ -52,6 +52,8 @@ open a draft GitHub Release, which stays invisible until you publish it.
 
 ## Releasing
 
+### Stable releases
+
 ```powershell
 git tag -a v0.1.0 -m "Gankable 0.1.0"
 git push origin master --follow-tags
@@ -59,6 +61,20 @@ git push origin master --follow-tags
 
 The tag must match `<Version>` in `src/LoLSummTracker.App/LoLSummTracker.App.csproj`; the tag runs the
 tests first, then drafts the release with the verified executable attached.
+
+### Nightly builds
+
+`.github/workflows/nightly.yml` runs once a day at 03:17 UTC and publishes a prerelease tagged
+`nightly-<version>` from the tip of `master`. GitHub's scheduler is best-effort, so a run can start
+hours after that time. The version takes the greater of the csproj `<Version>` and the highest
+`nightly-<version>` tag, then increments the third part: with `<Version>` at `0.1.0` the first
+nightly is `0.1.1`, then `0.1.2`, and so on. The computed version is passed to the build and never
+committed to the csproj.
+
+A night is skipped when the highest `nightly-<version>` tag already points at `master`'s tip and its
+release carries `Gankable.exe`; the run summary names the tag and commit it matched. Push a change to
+`master`, or run **Nightly build** from the Actions tab with `force` enabled, to get a new version.
+Nightly tags never trigger the stable draft-release job, and nightlies stay prereleases.
 
 ## Using it
 
