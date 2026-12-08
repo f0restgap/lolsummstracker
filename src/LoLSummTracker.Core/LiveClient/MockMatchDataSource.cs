@@ -60,7 +60,7 @@ public sealed class MockMatchDataSource : IMatchDataSource
             Player("Caitlyn", "BOTTOM", "CHAOS", "Enemy Caitlyn#MOCK", 8021, 8000, 8200,
                 SummonerSpells.Flash, SummonerSpells.Heal, roleQuestItemId: 3158),
             Player("Lulu", "UTILITY", "CHAOS", "Enemy Lulu#MOCK", 8465, 8400, 8200,
-                SummonerSpells.Flash, SummonerSpells.Exhaust, items: new[] { 3158 }),
+                SummonerSpells.Flash, SummonerSpells.Teleport, items: new[] { 3158 }),
         };
 
         return new MatchSnapshot("CLASSIC", 11, gameTime, players)

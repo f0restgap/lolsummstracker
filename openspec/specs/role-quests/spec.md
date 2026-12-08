@@ -14,7 +14,7 @@ The system SHALL read the role-quest reward the game reports for an enemy, inclu
 
 - **WHEN** an enemy's role-quest slot reports the Top quest's empowered Teleport reward
 - **THEN** that enemy's Top quest is treated as complete
-- **AND** its Teleport cooldown includes the 30-second reduction
+- **AND** its Unleashed Teleport cooldown includes the 30-second upgrade
 
 #### Scenario: Boots reported in the role-quest slot
 
@@ -44,8 +44,9 @@ The system SHALL provide a per-enemy manual mark for the Top and Bot quests when
 #### Scenario: Marking the Top quest
 
 - **WHEN** the user marks the Top quest on a Top enemy that holds Teleport
-- **THEN** that enemy's Teleport cooldown includes the 30-second reduction
-- **AND** running Teleport cooldowns are recalculated
+- **THEN** that enemy's Unleashed Teleport cooldown includes the 30-second upgrade
+- **AND** a running basic Teleport is left unchanged
+- **AND** a running Unleashed Teleport is recalculated
 
 #### Scenario: Marking the Bot quest
 
@@ -83,7 +84,7 @@ A Top enemy who did not take Teleport SHALL have the Top quest's bonus Unleashed
 
 - **WHEN** an enemy is assigned to Top and holds Teleport
 - **THEN** the enemy has no bonus Teleport spell
-- **AND** the Top quest's 30-second reduction applies to the held Teleport instead
+- **AND** the Top quest's 30-second upgrade applies to the held Unleashed Teleport instead
 
 #### Scenario: Another role without Teleport
 

@@ -34,20 +34,25 @@ internal static class HelpContent
             "guess."),
         new("Role quests",
             "Role quests apply only on Summoner's Rift with assigned positions.\n\n" +
-            "Top: the portrait badge reduces Teleport's cooldown by 30 seconds after haste once marked " +
-            "complete. An enemy who did not take Teleport instead gets the third spell cell for the bonus " +
-            "Unleashed Teleport.\n\n" +
+            "Top: the portrait badge upgrades the Unleashed Teleport, taking 30 seconds off its base cooldown once marked complete " +
+            "(haste then applies); the flat 300-second basic Teleport before 10:00 keeps its cooldown. An enemy who did not take " +
+            "Teleport instead gets the third spell cell for the bonus Unleashed Teleport (flat 390 seconds).\n\n" +
             "Mid: Crimson Lucidity grants +20 summoner haste and is read from the enemy's items " +
             "automatically.\n\n" +
             "Bot: the portrait badge toggles the quest manually. Boots in the role-quest slot are counted " +
             "automatically; when the slot is hidden, the last haste boots seen for that enemy are used.\n\n" +
             "A reward the game reports is shown lit and is read-only. Role-quest marks belong to the current " +
             "match and are never saved."),
+        new("Teleport levels", "Teleport's cooldown scales with the enemy's level. Enemies who hold Teleport show a small level " +
+            "number on their portrait; click it to raise the level, right-click to lower it, or scroll over it to move " +
+            "faster. Set it when the game reports no level (the badge shows ?) — a running Teleport is recalculated from " +
+            "its original start. The Top quest's free Teleport is a flat 390 seconds and needs no level."),
         new("Settings and match data",
             "Tray icon → Settings… sets the cancel debounce: how long a running cell ignores clicks before a " +
             "second click cancels it.\n\n" +
             "Tray icon → Match data… shows what the game reported, including why a mode is unsupported. It is " +
-            "the first place to look when the overlay does not behave as expected."),
+            "the first place to look when the overlay does not behave as expected. Items, spell slots, and " +
+            "levels are re-read about once a second, so purchases and level-ups appear without a restart."),
         new("Troubleshooting",
             "Overlay missing above the game: set League to Borderless or Windowed. Exclusive fullscreen draws " +
             "above every other window.\n\n" +

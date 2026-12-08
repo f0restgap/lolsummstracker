@@ -1,4 +1,5 @@
-﻿using System.IO;
+﻿using System.Globalization;
+using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -55,6 +56,7 @@ public sealed class OverlayWindow : Window
     private readonly Dictionary<string, Border> _runeControls = new(StringComparer.Ordinal);
     private readonly Dictionary<string, Image> _portraits = new(StringComparer.Ordinal);
     private readonly Dictionary<string, RoleQuestBadgeVisuals> _roleQuestBadges = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, LevelBadgeVisuals> _levelBadges = new(StringComparer.Ordinal);
     private Border? _done;
     private Border? _clock;
     private HwndSource? _source;
@@ -92,6 +94,13 @@ public sealed class OverlayWindow : Window
         public required Ellipse IconPlaceholder { get; init; }
 
         public int? IconItemId { get; set; }
+    }
+
+    private sealed class LevelBadgeVisuals
+    {
+        public required Border Badge { get; init; }
+
+        public required TextBlock Text { get; init; }
     }
 
     public OverlayWindow(AppController controller, ChampionImageService images)
@@ -335,6 +344,7 @@ public sealed class OverlayWindow : Window
             _runeControls.Clear();
             _portraits.Clear();
             _roleQuestBadges.Clear();
+            _levelBadges.Clear();
             _renderedKeys.Clear();
             if (_done is not null)
             {
@@ -370,6 +380,7 @@ public sealed class OverlayWindow : Window
             }
 
             ApplyRoleQuestBadge(row.PlayerKey, row.RoleQuestBadge);
+            ApplyLevelBadge(row.PlayerKey, row.LevelBadge);
             ApplyRune(row.PlayerKey, row.RuneHasteMarked, view.RuneCheckActive);
 
             foreach (var item in row.Items)
@@ -446,6 +457,30 @@ public sealed class OverlayWindow : Window
 
         visuals.Icon.Source = source;
         visuals.IconPlaceholder.Visibility = Visibility.Collapsed;
+    }
+
+    private void ApplyLevelBadge(string playerKey, LevelBadgeView? view)
+    {
+        if (!_levelBadges.TryGetValue(playerKey, out var visuals))
+        {
+            return;
+        }
+
+        if (view is null)
+        {
+            visuals.Badge.Visibility = Visibility.Collapsed;
+            visuals.Badge.Tag = null;
+            visuals.Badge.Cursor = Cursors.Arrow;
+            visuals.Badge.BorderBrush = PanelBorder;
+            return;
+        }
+
+        visuals.Badge.Visibility = Visibility.Visible;
+        visuals.Badge.Tag = InteractiveTag;
+        visuals.Badge.Cursor = Cursors.Hand;
+        visuals.Badge.BorderBrush = PanelBorder;
+        visuals.Text.Text = view.Known ? view.Level.ToString(CultureInfo.InvariantCulture) : "?";
+        visuals.Text.Foreground = view.Known ? MutedText : HoverBorder;
     }
 
     private void ApplyCell((string PlayerKey, SpellSlot Slot) key, CellView cellView)
@@ -579,6 +614,7 @@ public sealed class OverlayWindow : Window
         _runeControls.Clear();
         _portraits.Clear();
         _roleQuestBadges.Clear();
+        _levelBadges.Clear();
         _renderedKeys = rows.Select(RowSignature).ToList();
 
         foreach (var rowView in rows)
@@ -693,6 +729,52 @@ public sealed class OverlayWindow : Window
             Badge = badge,
             Icon = badgeIcon,
             IconPlaceholder = badgePlaceholder,
+        };
+
+        // Teleport's cooldown scales with level, and the game does not always report one, so the
+        // level is shown and adjustable right where the user looks for that enemy.
+        var levelText = new TextBlock
+        {
+            Text = string.Empty,
+            FontSize = 8,
+            FontWeight = FontWeights.SemiBold,
+            Foreground = MutedText,
+            HorizontalAlignment = System.Windows.HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center,
+        };
+
+        var levelBadge = new Border
+        {
+            Width = 14,
+            Height = 12,
+            HorizontalAlignment = System.Windows.HorizontalAlignment.Left,
+            VerticalAlignment = VerticalAlignment.Bottom,
+            Margin = new Thickness(1, 0, 0, 1),
+            CornerRadius = new CornerRadius(2),
+            Background = IdleBackground,
+            BorderThickness = new Thickness(1),
+            BorderBrush = PanelBorder,
+            Visibility = Visibility.Collapsed,
+            Cursor = Cursors.Hand,
+            Child = levelText,
+        };
+        levelBadge.MouseLeftButtonUp += OnLevelBadgeClick;
+        levelBadge.MouseRightButtonUp += OnLevelBadgeClick;
+        levelBadge.MouseWheel += OnLevelBadgeWheel;
+        levelBadge.MouseEnter += (_, _) =>
+        {
+            if (levelBadge.Tag is string)
+            {
+                levelBadge.BorderBrush = HoverBorder;
+            }
+        };
+        levelBadge.MouseLeave += (_, _) => levelBadge.BorderBrush = PanelBorder;
+
+        host.Children.Add(levelBadge);
+        _levelBadges[playerKey] = new LevelBadgeVisuals
+        {
+            Badge = levelBadge,
+            Text = levelText,
         };
 
         var frame = new Border
@@ -951,6 +1033,57 @@ public sealed class OverlayWindow : Window
 
         _controller.ToggleRoleQuest(enemy);
         Render();
+    }
+
+    private void OnLevelBadgeClick(object sender, MouseButtonEventArgs e)
+    {
+        if (sender is not Border badge || badge.Tag is not string)
+        {
+            return;
+        }
+
+        var enemy = FindEnemyByLevelBadge(badge);
+        if (enemy is null)
+        {
+            return;
+        }
+
+        _controller.AdjustEnemyLevel(enemy, e.ChangedButton == MouseButton.Right ? -1 : 1);
+        e.Handled = true;
+        Render();
+    }
+
+    private void OnLevelBadgeWheel(object sender, MouseWheelEventArgs e)
+    {
+        if (sender is not Border badge || badge.Tag is not string || e.Delta == 0)
+        {
+            return;
+        }
+
+        var enemy = FindEnemyByLevelBadge(badge);
+        if (enemy is null)
+        {
+            return;
+        }
+
+        _controller.AdjustEnemyLevel(enemy, e.Delta > 0 ? 1 : -1);
+        e.Handled = true;
+        Render();
+    }
+
+    private PlayerState? FindEnemyByLevelBadge(Border badge)
+    {
+        foreach (var pair in _levelBadges)
+        {
+            if (!ReferenceEquals(pair.Value.Badge, badge))
+            {
+                continue;
+            }
+
+            return _controller.Enemies.FirstOrDefault(state => state.Key == pair.Key);
+        }
+
+        return null;
     }
 
     private void OnCellClick(object sender, MouseButtonEventArgs e)

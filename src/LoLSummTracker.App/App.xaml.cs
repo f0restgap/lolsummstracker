@@ -159,7 +159,9 @@ public partial class App : Application
             return;
         }
 
-        var shouldShow = _controller.Status == MatchStatus.InMatch;
+        // The game serves a payload before the roster fills in. Showing the window then would put an
+        // empty panel on screen until something else happened to re-resolve the roster.
+        var shouldShow = _controller.Status == MatchStatus.InMatch && _controller.Enemies.Count > 0;
         if (shouldShow == _overlayVisible)
         {
             return;

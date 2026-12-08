@@ -72,7 +72,8 @@ dotnet run --project src/LoLSummTracker.App -- --mock
 The tray icon and the About panel both say when mock data is in use. The mock overlay starts in the
 rune-check phase, so you can mark a row and see the shortened timer without a real match. Its roster
 also shows a Top enemy without Teleport (third spell cell), a Bot enemy with boots in the role-quest
-slot, a Mid enemy holding Crimson Lucidity, and enemies holding Zhonya's Hourglass and Guardian Angel.
+slot, a Mid enemy holding Crimson Lucidity, a Support holding Teleport (portrait level badge), and
+enemies holding Zhonya's Hourglass and Guardian Angel.
 
 | Action | How |
 | --- | --- |
@@ -85,6 +86,7 @@ slot, a Mid enemy holding Crimson Lucidity, and enemies holding Zhonya's Hourgla
 | Finish the rune check | Click **DONE** in the overlay header; marks freeze and the overlay narrows |
 | Reopen the rune check | Tray icon → **Rune check…**; the overlay widens back |
 | Mark a role quest | Click the small badge on the enemy portrait (Top with Teleport, or Bot) |
+| Change Teleport's level | Click the level badge on an enemy's portrait to raise the level used for Teleport; right-click lowers it, and the mouse wheel moves faster |
 | Change settings | Tray icon → **Settings…** (debounce) |
 | Inspect what the game reported | Tray icon → **Match data…** |
 | Read the user guide | Tray icon → **Help…** |
@@ -117,6 +119,17 @@ Teleport, and the Bot reward icon (1207) for a Bot enemy. They are dim when the 
 when complete. A badge reported by the game is read-only; otherwise click it to toggle the mark. The
 overlay deliberately has no tooltips anywhere.
 
+The small number in the bottom-left corner of a portrait is the level Teleport's cooldown uses. It
+appears only for enemies who hold Teleport, because the quest's free Teleport is a flat 390 s and does
+not scale with level. Left-click it to raise the level, right-click to lower it (the mouse wheel does
+the same), within 1–20. Do that when the game does not report a level (the badge shows `?`) or when
+the reported level is wrong; a running Teleport is recalculated from its original start, and the
+manual level lasts for that match only.
+
+Items, spell slots, and levels are re-read on every poll, so a purchase, a spell swap, or a level-up
+shows up on the overlay within about a second without restarting the app. A match whose roster is not
+published yet keeps the overlay hidden instead of showing an empty panel.
+
 The clock in the overlay header switches every running cell between **remaining time** and
 **up time** — the absolute game-clock moment when the spell becomes available. The choice is saved
 in `%APPDATA%\LoLSummTracker\settings.json` and survives matches and restarts.
@@ -135,8 +148,15 @@ deliberate: no timer is shown rather than a wrong one. Add the spell to
 effective = base / (1 + summonerHaste / 100)
 ```
 
-The Top quest's 30-second Teleport reduction is applied to the final cooldown after haste:
-`effective = (base / (1 + haste / 100)) - 30` while the Top quest is complete.
+The Top quest's reward replaces the Unleashed Teleport's base cooldown with one 30 seconds shorter, so
+summoner haste applies to the upgraded value:
+
+```
+effective = (unleashedBase - 30) / (1 + haste / 100)     while the Top quest is complete
+```
+
+That applies only to an Unleashed Teleport — one cast at or after 10:00. The basic 300-second Teleport
+before 10:00 is never shortened by it.
 
 | Source | Haste | How it is known |
 | --- | --- | --- |
@@ -185,8 +205,9 @@ blank so the rune control stays aligned.
 Summoner's Rift role quests change enemy summoner cooldowns in three ways:
 
 - **Top.** An enemy who did not take Teleport gets a third spell cell for the bonus Unleashed
-  Teleport: 390 s base, reduced by summoner haste. An enemy who did take Teleport gets a portrait
-  badge; marking it complete reduces Teleport's cooldown by 30 s.
+  Teleport: a flat 390 s base that does not scale with level, reduced by summoner haste. An enemy who
+  did take Teleport gets a portrait badge; marking it complete takes 30 s off the **Unleashed**
+  Teleport's base cooldown, before haste (the basic 300 s Teleport before 10:00 is unaffected).
 - **Mid.** Crimson Lucidity (item 3171) grants **+20** summoner haste. It is read from the enemy's
   items like any other item.
 - **Bot.** The quest moves boots into a role-quest slot. Boots reported there are counted
@@ -199,11 +220,13 @@ badge is always available as the manual fallback. When the game does report a re
 lit and read-only. Role-quest marks and remembered boots belong to the current match and are never
 persisted. Role quests apply only to `CLASSIC` on Summoner's Rift with assigned positions.
 
-Teleport itself evolves: 300 s before 10:00, then Unleashed Teleport's cooldown of 330 s at level 1,
-falling by 10 s per level to 240 s at level 10 and above. The Top quest subtracts 30 s after haste.
-A Teleport already running when the clock reaches 10:00 is capped at the new Unleashed cooldown
-without being restarted. Changing a role-quest mark recomputes the enemy's running timers from their
-original start, the same way a rune mark does.
+Teleport itself evolves: a flat 300 s before 10:00 for every role, then Unleashed Teleport's cooldown
+of 330 s at level 1, falling by 10 s per level to 240 s at level 10 and above. The Top reward upgrades
+only that Unleashed form to 300 s down to 210 s; the basic 300 s Teleport and the quest's flat 390 s
+free Teleport are unaffected by it. The level comes from the game, and the portrait badge lets you
+correct it when the game reports none. A Teleport already running when the clock reaches 10:00 is
+capped at the new Unleashed cooldown without being restarted. Changing a role-quest mark or the manual
+level recomputes a running Unleashed Teleport from its original start, the same way a rune mark does.
 
 Tracking covers modes whose cooldowns this build actually knows. Modes are matched by the game mode
 and map pair, not by assuming Summoner's Rift:

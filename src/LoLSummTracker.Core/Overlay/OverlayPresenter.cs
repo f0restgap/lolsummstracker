@@ -35,6 +35,12 @@ public sealed record ItemCellView(int ItemId, ItemCellState State, string TimeTe
 
 public sealed record RoleQuestBadgeView(int IconItemId, bool Complete, bool Interactive);
 
+/// <summary>
+/// The level Teleport's cooldown uses. <see cref="Known"/> is false when neither the game nor a
+/// manual level supplied one, so the badge can ask for it instead of showing a made-up number.
+/// </summary>
+public sealed record LevelBadgeView(int Level, bool Known);
+
 public sealed record EnemyRowView(
     string PlayerKey,
     string ChampionName,
@@ -47,6 +53,12 @@ public sealed record EnemyRowView(
 
     /// <summary>The compact Top or Bot role-quest badge shown on the portrait.</summary>
     public RoleQuestBadgeView? RoleQuestBadge { get; init; }
+
+    /// <summary>
+    /// The level Teleport's cooldown uses, shown on the portrait of every enemy holding Teleport so
+    /// the user can set it when the game does not report one.
+    /// </summary>
+    public LevelBadgeView? LevelBadge { get; init; }
 
     /// <summary>One tracked-item cell per reserved item, in catalog order.</summary>
     public IReadOnlyList<ItemCellView> Items { get; init; } = Array.Empty<ItemCellView>();
@@ -153,10 +165,28 @@ public static class OverlayPresenter
         {
             Quest = quest,
             RoleQuestBadge = badge,
+            LevelBadge = BuildLevelBadge(enemy, engine),
             Items = trackedItemIds
                 .Select(itemId => BuildItemCell(enemy, itemId, engine, gameTime, showUpTimes))
                 .ToList(),
         };
+    }
+
+    /// <summary>
+    /// Only a Teleport the enemy holds scales with level; the quest's free Teleport is a flat
+    /// 390 seconds, so its row needs no level control.
+    /// </summary>
+    private static LevelBadgeView? BuildLevelBadge(PlayerState enemy, CooldownEngine engine)
+    {
+        if (!enemy.HasTeleport)
+        {
+            return null;
+        }
+
+        var level = engine.LevelFor(enemy);
+        return new LevelBadgeView(
+            Math.Clamp(level, 1, TeleportCooldownRules.MaxChampionLevel),
+            level > 0);
     }
 
     private static ItemCellView BuildItemCell(

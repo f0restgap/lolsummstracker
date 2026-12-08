@@ -44,11 +44,18 @@ public static class DiagnosticsText
             var haste = controller.Engine.HasteFor(player);
             var itemHaste = controller.Engine.ItemHasteFor(player);
             var questItem = player.RoleQuestItemId?.ToString() ?? "-";
+            var level = controller.Engine.LevelFor(player);
+            var levelText = level > 0 ? level.ToString() : "unknown";
+            if (controller.Engine.HasLevelOverride(player.Key))
+            {
+                levelText += " (manual)";
+            }
+
             var topQuest = controller.Engine.IsTopQuestComplete(player) ? "complete" : "open";
             var botQuest = controller.Engine.IsBotQuestComplete(player) ? "complete" : "open";
             builder.AppendLine(
                 $"{mark} {player.Team,-5} {player.ChampionName,-14} {player.Position,-8} " +
-                $"{player.SpellOneId ?? "?"} / {player.SpellTwoId ?? "?"}  haste={haste}  " +
+                $"{player.SpellOneId ?? "?"} / {player.SpellTwoId ?? "?"}  level={levelText}  haste={haste}  " +
                 $"itemHaste={itemHaste}  questItem={questItem} top={topQuest} bot={botQuest}  " +
                 $"items=[{string.Join(",", player.ItemIds)}]");
         }

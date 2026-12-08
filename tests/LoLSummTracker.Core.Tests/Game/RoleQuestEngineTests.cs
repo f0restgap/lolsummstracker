@@ -32,20 +32,45 @@ public sealed class RoleQuestEngineTests
     }
 
     [Fact]
-    public void ReportedTopRewardShortensHeldTeleport()
+    public void ReportedTopRewardShortensTheUnleashedTeleport()
+    {
+        var enemy = Enemy(level: 10, roleQuestItemId: RoleQuestRules.TopQuestItemId);
+        var engine = Reconciled(700, enemy);
+
+        engine.Click(enemy, SpellSlot.Two, 700, T0);
+
+        Assert.Equal(210d, Assert.Single(engine.Usages).DurationSeconds, 3);
+    }
+
+    [Fact]
+    public void TheTopRewardDoesNotShortenTheBasicTeleport()
     {
         var enemy = Enemy(roleQuestItemId: RoleQuestRules.TopQuestItemId);
         var engine = Reconciled(100, enemy);
 
         engine.Click(enemy, SpellSlot.Two, 100, T0);
 
-        Assert.Equal(270d, Assert.Single(engine.Usages).DurationSeconds, 3);
+        Assert.Equal(300d, Assert.Single(engine.Usages).DurationSeconds, 3);
     }
 
     [Fact]
-    public void ManualTopMarkShortensRunningTeleportFromItsStart()
+    public void ManualTopMarkShortensARunningUnleashedTeleportFromItsStart()
     {
-        var enemy = Enemy();
+        var enemy = Enemy(level: 10);
+        var engine = Reconciled(700, enemy);
+        engine.Click(enemy, SpellSlot.Two, 700, T0);
+
+        engine.SetTopQuestMark(enemy, true, 710);
+
+        var usage = Assert.Single(engine.Usages);
+        Assert.Equal(700d, usage.StartedAtGameTime, 3);
+        Assert.Equal(210d, usage.DurationSeconds, 3);
+    }
+
+    [Fact]
+    public void MarkingTheTopQuestLeavesARunningBasicTeleportAlone()
+    {
+        var enemy = Enemy(level: 10);
         var engine = Reconciled(100, enemy);
         engine.Click(enemy, SpellSlot.Two, 100, T0);
 
@@ -53,7 +78,7 @@ public sealed class RoleQuestEngineTests
 
         var usage = Assert.Single(engine.Usages);
         Assert.Equal(100d, usage.StartedAtGameTime, 3);
-        Assert.Equal(270d, usage.DurationSeconds, 3);
+        Assert.Equal(300d, usage.DurationSeconds, 3);
     }
 
     [Fact]
@@ -80,14 +105,28 @@ public sealed class RoleQuestEngineTests
     }
 
     [Fact]
-    public void TopQuestReductionAppliesAfterHaste()
+    public void TopQuestUpgradeAppliesToTheBaseBeforeHaste()
+    {
+        var enemy = Enemy(
+            level: 10,
+            items: new[] { 3158 },
+            roleQuestItemId: RoleQuestRules.TopQuestItemId);
+        var engine = Reconciled(700, enemy);
+
+        engine.Click(enemy, SpellSlot.Two, 700, T0);
+
+        Assert.Equal((240d - 30) / 1.10, Assert.Single(engine.Usages).DurationSeconds, 3);
+    }
+
+    [Fact]
+    public void ABasicTeleportOnlyHasHasteApplied()
     {
         var enemy = Enemy(items: new[] { 3158 }, roleQuestItemId: RoleQuestRules.TopQuestItemId);
         var engine = Reconciled(100, enemy);
 
         engine.Click(enemy, SpellSlot.Two, 100, T0);
 
-        Assert.Equal((300d / 1.10) - 30, Assert.Single(engine.Usages).DurationSeconds, 3);
+        Assert.Equal(300d / 1.10, Assert.Single(engine.Usages).DurationSeconds, 3);
     }
 
     [Theory]
@@ -96,6 +135,7 @@ public sealed class RoleQuestEngineTests
     [InlineData(600, 5, 290d)]
     [InlineData(600, 10, 240d)]
     [InlineData(600, 18, 240d)]
+    [InlineData(600, 20, 240d)]
     public void TeleportUsesGameTimeAndLevel(double gameTime, int level, double expected)
     {
         var enemy = Enemy(level: level);
@@ -129,6 +169,101 @@ public sealed class RoleQuestEngineTests
         var usage = Assert.Single(engine.Usages);
         Assert.Equal(270d, usage.DurationSeconds, 3);
         Assert.Equal(240d, usage.UnleashedCapBaseSeconds);
+    }
+
+    [Fact]
+    public void ManualLevelIsUsedWhenTheGameReportsNone()
+    {
+        var enemy = Enemy(level: 0);
+        var engine = Reconciled(700, enemy);
+        engine.Click(enemy, SpellSlot.Two, 700, T0);
+
+        Assert.Equal(330d, Assert.Single(engine.Usages).DurationSeconds, 3);
+
+        engine.SetLevelOverride(enemy, 10, 710);
+
+        var usage = Assert.Single(engine.Usages);
+        Assert.Equal(700d, usage.StartedAtGameTime, 3);
+        Assert.Equal(240d, usage.DurationSeconds, 3);
+        Assert.Equal(10, engine.LevelFor(enemy));
+        Assert.True(engine.HasLevelOverride(enemy.Key));
+    }
+
+    [Fact]
+    public void ManualLevelAppliesToNewTeleports()
+    {
+        var enemy = Enemy(level: 0);
+        var engine = Reconciled(700, enemy);
+
+        engine.SetLevelOverride(enemy, 5, 700);
+        engine.Click(enemy, SpellSlot.Two, 700, T0);
+
+        Assert.Equal(290d, Assert.Single(engine.Usages).DurationSeconds, 3);
+    }
+
+    [Fact]
+    public void ManualLevelAlsoMovesTheUnleashedCap()
+    {
+        var enemy = Enemy(level: 0);
+        var engine = Reconciled(570, enemy);
+        engine.Click(enemy, SpellSlot.Two, 570, T0);
+        engine.Reconcile(Snapshot(600, enemy), new[] { enemy });
+
+        engine.SetLevelOverride(enemy, 10, 610);
+
+        var usage = Assert.Single(engine.Usages);
+        Assert.Equal(240d, usage.UnleashedCapBaseSeconds);
+        Assert.Equal(270d, usage.DurationSeconds, 3);
+    }
+
+    [Fact]
+    public void ManualLevelAboveTheChampionCapIsClamped()
+    {
+        var enemy = Enemy(level: 0);
+        var engine = Reconciled(700, enemy);
+
+        engine.SetLevelOverride(enemy, 99, 700);
+
+        Assert.Equal(20, TeleportCooldownRules.MaxChampionLevel);
+        Assert.Equal(20, engine.LevelFor(enemy));
+    }
+
+    [Fact]
+    public void ManualLevelAtTheChampionCapUsesTheLowestUnleashedCooldown()
+    {
+        var enemy = Enemy(level: 0);
+        var engine = Reconciled(700, enemy);
+
+        engine.SetLevelOverride(enemy, TeleportCooldownRules.MaxChampionLevel, 700);
+        engine.Click(enemy, SpellSlot.Two, 700, T0);
+
+        Assert.Equal(240d, Assert.Single(engine.Usages).DurationSeconds, 3);
+    }
+
+    [Fact]
+    public void ManualLevelIsDroppedWhenTheEnemyLeavesTheRoster()
+    {
+        var enemy = Enemy(level: 0);
+        var engine = Reconciled(100, enemy);
+        engine.SetLevelOverride(enemy, 8, 100);
+
+        engine.Reconcile(Snapshot(110), Array.Empty<PlayerState>());
+
+        Assert.False(engine.HasLevelOverride(enemy.Key));
+    }
+
+    [Fact]
+    public void TheReportedLevelStaysInUseUntilAManualOneReplacesIt()
+    {
+        var enemy = Enemy(level: 6);
+        var engine = Reconciled(700, enemy);
+
+        Assert.Equal(6, engine.LevelFor(enemy));
+
+        engine.SetLevelOverride(enemy, null, 700);
+
+        Assert.Equal(6, engine.LevelFor(enemy));
+        Assert.False(engine.HasLevelOverride(enemy.Key));
     }
 
     [Fact]
@@ -303,16 +438,16 @@ public sealed class RoleQuestEngineTests
     [Fact]
     public void ReportedRewardAppearingMidMatchRecomputesRunningTeleport()
     {
-        var enemy = Enemy();
-        var engine = Reconciled(100, enemy);
-        engine.Click(enemy, SpellSlot.Two, 100, T0);
+        var enemy = Enemy(level: 10);
+        var engine = Reconciled(700, enemy);
+        engine.Click(enemy, SpellSlot.Two, 700, T0);
 
         var rewarded = enemy with { RoleQuestItemId = RoleQuestRules.TopQuestItemId };
-        engine.Reconcile(Snapshot(110, rewarded), new[] { rewarded });
+        engine.Reconcile(Snapshot(710, rewarded), new[] { rewarded });
 
         var usage = Assert.Single(engine.Usages);
-        Assert.Equal(100d, usage.StartedAtGameTime, 3);
-        Assert.Equal(270d, usage.DurationSeconds, 3);
+        Assert.Equal(700d, usage.StartedAtGameTime, 3);
+        Assert.Equal(210d, usage.DurationSeconds, 3);
     }
 
     [Fact]
