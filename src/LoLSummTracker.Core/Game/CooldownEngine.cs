@@ -79,7 +79,7 @@ public sealed class CooldownEngine
 {
     private readonly Dictionary<string, SpellUsage> _usages = new(StringComparer.Ordinal);
     private readonly Dictionary<string, ItemUsage> _itemUsages = new(StringComparer.Ordinal);
-    private readonly List<int> _reservedItemIds = new();
+    private int _reservedItemSlots;
     private readonly HashSet<string> _runeHasteMarks = new(StringComparer.Ordinal);
     private readonly HashSet<string> _topQuestMarks = new(StringComparer.Ordinal);
     private readonly HashSet<string> _botQuestMarks = new(StringComparer.Ordinal);
@@ -99,11 +99,11 @@ public sealed class CooldownEngine
     public IReadOnlyCollection<ItemUsage> ItemUsages => _itemUsages.Values;
 
     /// <summary>
-    /// Tracked item ids whose column has been reserved for the current match, in catalog order.
-    /// Once reserved, an item stays reserved until the match ends, so the overlay width does not
-    /// change on every purchase or sale.
+    /// The number of tracked-item slots reserved for the current match: the most tracked items any
+    /// one enemy has held at once. Once reserved, the count never shrinks until the match ends, so
+    /// the overlay width does not change when an item is sold.
     /// </summary>
-    public IReadOnlyList<int> ReservedItemIds => _reservedItemIds;
+    public int ReservedItemSlots => _reservedItemSlots;
 
     public bool IsRuneCheckComplete { get; private set; }
 
@@ -675,26 +675,19 @@ public sealed class CooldownEngine
         }
     }
 
+    /// <summary>
+    /// Raises the reserved slot capacity to the most tracked items any one enemy currently holds.
+    /// Different enemies sharing a single item each still need only one slot; only an enemy that
+    /// holds two tracked items at once needs a second slot.
+    /// </summary>
     private void ReserveTrackedItems(IEnumerable<PlayerState> enemies)
     {
-        var reserved = new HashSet<int>(_reservedItemIds);
         foreach (var enemy in enemies)
         {
-            foreach (var itemId in enemy.ItemIds)
+            var owned = enemy.ItemIds.Count(TrackedItemTable.IsTracked);
+            if (owned > _reservedItemSlots)
             {
-                if (TrackedItemTable.IsTracked(itemId))
-                {
-                    reserved.Add(itemId);
-                }
-            }
-        }
-
-        _reservedItemIds.Clear();
-        foreach (var itemId in TrackedItemTable.ItemIds)
-        {
-            if (reserved.Contains(itemId))
-            {
-                _reservedItemIds.Add(itemId);
+                _reservedItemSlots = owned;
             }
         }
     }
@@ -707,7 +700,7 @@ public sealed class CooldownEngine
     {
         _usages.Clear();
         _itemUsages.Clear();
-        _reservedItemIds.Clear();
+        _reservedItemSlots = 0;
         _runeHasteMarks.Clear();
         _levelOverrides.Clear();
         ClearRoleQuestState();

@@ -41,7 +41,7 @@ The system SHALL re-read the roster from the local API on every poll, so that ch
 #### Scenario: Item purchased mid-match
 
 - **WHEN** an enemy buys a summoner-haste item or a tracked item while the match runs
-- **THEN** that enemy's haste and item columns reflect the purchase on the next poll
+- **THEN** that enemy's haste and item slots reflect the purchase on the next poll
 - **AND** the overlay shows the tracked item's cell without a restart
 
 #### Scenario: Level rises mid-match
@@ -434,13 +434,37 @@ An item cell SHALL be startable only while the enemy owns the item. Buying the i
 #### Scenario: Sale
 
 - **WHEN** an enemy sells a tracked item
-- **THEN** that enemy's item cell is no longer startable
+- **THEN** that item's cell becomes an empty slot
 - **AND** any recorded usage for that enemy and item is discarded
 
 #### Scenario: Not owned
 
 - **WHEN** an enemy does not own a tracked item
-- **THEN** clicking that item's reserved column starts no cooldown
+- **THEN** the empty slot starts no cooldown
+
+### Requirement: Tracked-item slot capacity is reserved per match
+
+The engine SHALL reserve tracked-item slot capacity for the current match equal to the most tracked items any single enemy has held at once. The reserved capacity SHALL NOT shrink when tracked items are sold and SHALL be discarded when the match ends.
+
+#### Scenario: Different items on different enemies
+
+- **WHEN** two enemies hold different tracked items at the same time
+- **THEN** the reserved capacity is one slot
+
+#### Scenario: One enemy holds both items
+
+- **WHEN** one enemy holds two tracked items at once
+- **THEN** the reserved capacity is two slots
+
+#### Scenario: Selling after both were held
+
+- **WHEN** an enemy that held two tracked items sells one
+- **THEN** the reserved capacity remains two slots for the rest of the match
+
+#### Scenario: Match ends
+
+- **WHEN** the match ends
+- **THEN** the reserved capacity is discarded
 
 ### Requirement: Item haste is separate from summoner spell haste
 

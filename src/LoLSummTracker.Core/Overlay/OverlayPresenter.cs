@@ -20,17 +20,17 @@ public sealed record CellView(string? SpellKey, string TimeText, CellState State
 
 public enum ItemCellState
 {
-    /// <summary>A reserved column this enemy does not own; the cell is blank but keeps its width.</summary>
+    /// <summary>An empty slot this enemy has no tracked item for; the cell is blank but keeps its width.</summary>
     Hidden,
     Idle,
     Running,
 }
 
-public sealed record ItemCellView(int ItemId, ItemCellState State, string TimeText)
+public sealed record ItemCellView(int? ItemId, ItemCellState State, string TimeText)
 {
     public bool IsRunning => State == ItemCellState.Running;
 
-    public bool IsOwned => State != ItemCellState.Hidden;
+    public bool IsOwned => ItemId is not null;
 }
 
 public sealed record RoleQuestBadgeView(int IconItemId, bool Complete, bool Interactive);
@@ -60,7 +60,10 @@ public sealed record EnemyRowView(
     /// </summary>
     public LevelBadgeView? LevelBadge { get; init; }
 
-    /// <summary>One tracked-item cell per reserved item, in catalog order.</summary>
+    /// <summary>
+    /// The tracked items this enemy owns, packed into the reserved item slots in catalog order.
+    /// The remaining slots are empty so the rune control stays aligned across rows.
+    /// </summary>
     public IReadOnlyList<ItemCellView> Items { get; init; } = Array.Empty<ItemCellView>();
 }
 
@@ -69,8 +72,8 @@ public sealed record OverlayView(
     bool ShowRows,
     bool RuneCheckActive)
 {
-    /// <summary>Tracked item columns reserved for this match, in catalog order.</summary>
-    public IReadOnlyList<int> TrackedItemIds { get; init; } = Array.Empty<int>();
+    /// <summary>Tracked-item slots reserved for this match.</summary>
+    public int ItemSlotCount { get; init; }
 }
 
 /// <summary>
@@ -91,38 +94,37 @@ public static class OverlayPresenter
             return new OverlayView(Array.Empty<EnemyRowView>(), false, false);
         }
 
-        var trackedItemIds = TrackedItemIds(enemies, engine);
+        var itemSlotCount = ItemSlotCount(enemies, engine);
         var rows = enemies
-            .Select(enemy => BuildRow(enemy, engine, gameTime, showUpTimes, trackedItemIds))
+            .Select(enemy => BuildRow(enemy, engine, gameTime, showUpTimes, itemSlotCount))
             .ToList();
 
         return new OverlayView(rows, true, !engine.IsRuneCheckComplete)
         {
-            TrackedItemIds = trackedItemIds,
+            ItemSlotCount = itemSlotCount,
         };
     }
 
     /// <summary>
-    /// The item columns the overlay should reserve: everything the engine has already reserved this
-    /// match plus any tracked item the current roster owns. Catalog order keeps every row aligned.
+    /// The item slots the overlay should reserve: the engine's reserved capacity plus the most
+    /// tracked items any current enemy holds. Different enemies sharing one slot each still need
+    /// only one column; a summoner holding two tracked items needs two.
     /// </summary>
-    private static IReadOnlyList<int> TrackedItemIds(
+    private static int ItemSlotCount(
         IReadOnlyList<PlayerState> enemies,
         CooldownEngine engine)
     {
-        var reserved = new HashSet<int>(engine.ReservedItemIds);
+        var count = engine.ReservedItemSlots;
         foreach (var enemy in enemies)
         {
-            foreach (var itemId in enemy.ItemIds)
+            var owned = enemy.ItemIds.Count(TrackedItemTable.IsTracked);
+            if (owned > count)
             {
-                if (TrackedItemTable.IsTracked(itemId))
-                {
-                    reserved.Add(itemId);
-                }
+                count = owned;
             }
         }
 
-        return TrackedItemTable.ItemIds.Where(reserved.Contains).ToList();
+        return count;
     }
 
     private static EnemyRowView BuildRow(
@@ -130,7 +132,7 @@ public static class OverlayPresenter
         CooldownEngine engine,
         double gameTime,
         bool showUpTimes,
-        IReadOnlyList<int> trackedItemIds)
+        int itemSlotCount)
     {
         var roleQuestsVisible = engine.RoleQuestsEnabled && GamePositions.IsAssigned(enemy.Position);
         var quest = roleQuestsVisible && enemy.SpellId(SpellSlot.Three) is not null
@@ -166,10 +168,38 @@ public static class OverlayPresenter
             Quest = quest,
             RoleQuestBadge = badge,
             LevelBadge = BuildLevelBadge(enemy, engine),
-            Items = trackedItemIds
-                .Select(itemId => BuildItemCell(enemy, itemId, engine, gameTime, showUpTimes))
-                .ToList(),
+            Items = BuildItemSlots(enemy, engine, gameTime, showUpTimes, itemSlotCount),
         };
+    }
+
+    /// <summary>
+    /// Packs the tracked items the enemy owns into the leftmost slots and fills the rest with empty
+    /// slots. Catalog order keeps a two-item row stable, and different enemies can show different
+    /// items in the same shared column.
+    /// </summary>
+    private static IReadOnlyList<ItemCellView> BuildItemSlots(
+        PlayerState enemy,
+        CooldownEngine engine,
+        double gameTime,
+        bool showUpTimes,
+        int itemSlotCount)
+    {
+        var ownedItemIds = TrackedItemTable.ItemIds
+            .Where(enemy.ItemIds.Contains)
+            .ToList();
+
+        var items = new List<ItemCellView>(itemSlotCount);
+        foreach (var itemId in ownedItemIds)
+        {
+            items.Add(BuildItemCell(enemy, itemId, engine, gameTime, showUpTimes));
+        }
+
+        while (items.Count < itemSlotCount)
+        {
+            items.Add(new ItemCellView(null, ItemCellState.Hidden, string.Empty));
+        }
+
+        return items;
     }
 
     /// <summary>
@@ -196,11 +226,6 @@ public static class OverlayPresenter
         double gameTime,
         bool showUpTimes)
     {
-        if (!enemy.ItemIds.Contains(itemId))
-        {
-            return new ItemCellView(itemId, ItemCellState.Hidden, string.Empty);
-        }
-
         if (engine.TryGetRunningItem(enemy.Key, itemId, out var usage) && !usage.IsExpired(gameTime))
         {
             var seconds = showUpTimes ? usage.UpAtGameTime : usage.RemainingSeconds(gameTime);

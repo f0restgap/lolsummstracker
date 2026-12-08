@@ -305,7 +305,7 @@ The overlay SHALL be hidden when no match is in progress and SHALL appear when a
 
 ### Requirement: The overlay keeps a stable footprint
 
-The overlay's size SHALL depend only on the enemy roster, whether the rune-check controls are shown, and the tracked-item columns reserved for the match, so timers, icon loads, role-quest cell or mark changes, display-mode changes, and per-row item ownership changes cannot resize or move it. Status text, display mode, and role-quest badges are not rendered as free-standing overlay content. Adding a tracked-item column MAY widen the overlay once when that item is first seen, and the overlay SHALL re-clamp to remain on screen.
+The overlay's size SHALL depend only on the enemy roster, whether the rune-check controls are shown, and the tracked-item slots reserved for the match, so timers, icon loads, role-quest cell or mark changes, display-mode changes, and per-row item ownership changes cannot resize or move it. Status text, display mode, and role-quest badges are not rendered as free-standing overlay content. Adding a tracked-item slot MAY widen the overlay once when that slot is first needed, and the overlay SHALL re-clamp to remain on screen.
 
 #### Scenario: Timer updates
 
@@ -359,22 +359,22 @@ The overlay's size SHALL depend only on the enemy roster, whether the rune-check
 - **THEN** the row rebuilds with compact or standard cells
 - **AND** the overlay's width, height, and screen position are unchanged
 
-#### Scenario: Tracked item column first appears
+#### Scenario: Tracked item slot first appears
 
-- **WHEN** any enemy first owns a tracked item
-- **THEN** the overlay may widen once to add that item's column
+- **WHEN** an enemy first holds more tracked items than the item slots reserved so far
+- **THEN** the overlay may widen once to add the needed item slots
 - **AND** its position is re-clamped so the window remains within the work area
 
 #### Scenario: Item ownership changes
 
-- **WHEN** an enemy buys or sells a tracked item after that item's column is reserved
-- **THEN** that row's item cell becomes owned or blank
+- **WHEN** an enemy buys or sells a tracked item after the slot capacity is reserved
+- **THEN** that row's item slots show the items it owns, packed left, and blank padding otherwise
 - **AND** the overlay's width, height, and screen position are unchanged
 
-#### Scenario: Reserved item column persists
+#### Scenario: Reserved item slot persists
 
-- **WHEN** the last enemy sells an item whose column is reserved
-- **THEN** the blank reserved column remains for the rest of the match
+- **WHEN** the last enemy sells the tracked items that needed the reserved slots
+- **THEN** the blank reserved slots remain for the rest of the match
 - **AND** the overlay's width and screen position are unchanged
 
 ### Requirement: Eligible enemies show a role-quest badge on their portrait
@@ -539,13 +539,24 @@ A row for a Top enemy without Teleport SHALL show a third spell cell for the bon
 
 ### Requirement: Tracked items get a cell beside the spell cells
 
-The overlay SHALL show a cell for each tracked item an enemy owns, immediately right of the spell cells and before the rune control. The cell SHALL use the item's Data Dragon icon, SHALL show idle, running, and icon-failure states like a spell cell, SHALL follow the display-mode setting, and SHALL NOT use a tooltip.
+The overlay SHALL show a cell for each tracked item an enemy owns, packed into the reserved item slots immediately right of the spell cells and before the rune control. Each owned item SHALL use the item's Data Dragon icon, SHALL show idle, running, and icon-failure states like a spell cell, SHALL follow the display-mode setting, and SHALL NOT use a tooltip. A reserved slot the row does not use SHALL stay blank.
 
 #### Scenario: Item owned
 
 - **WHEN** an enemy owns a tracked item
-- **THEN** a cell with that item's icon appears immediately right of the spell cells
+- **THEN** a cell with that item's icon appears in the leftmost reserved item slot
 - **AND** it shows no time while idle
+
+#### Scenario: Different enemies, different items
+
+- **WHEN** one enemy owns Guardian Angel and another owns Zhonya's Hourglass
+- **THEN** each item appears in the shared item slot on its own row
+- **AND** no second item slot is reserved
+
+#### Scenario: One enemy owns both items
+
+- **WHEN** one enemy owns two tracked items
+- **THEN** both appear in the two leftmost reserved slots in catalog order
 
 #### Scenario: Item cell runs
 
@@ -564,30 +575,43 @@ The overlay SHALL show a cell for each tracked item an enemy owns, immediately r
 - **WHEN** the cursor rests on an item cell
 - **THEN** no tooltip appears
 
-### Requirement: Item columns are reserved for the match
+### Requirement: Item slots are reserved for the match
 
-Once any enemy owns a tracked item, the overlay SHALL reserve that item's column for the rest of the match. A row that does not own the item SHALL leave the reserved column blank rather than shifting the rune control or other rows. The reservation SHALL be discarded when the match ends.
+The overlay SHALL reserve item slot capacity for the rest of the match equal to the most tracked items any single enemy has held at once. A row SHALL pack the tracked items it owns into the leftmost slots in catalog order and SHALL leave the remaining slots blank rather than shifting the rune control or other rows. The reserved capacity SHALL be discarded when the match ends.
 
-#### Scenario: Row without the item
+#### Scenario: Row without an item
 
-- **WHEN** a reserved item column exists but an enemy does not own that item
-- **THEN** that row leaves the column blank
-- **AND** the blank cell shows no icon or time
+- **WHEN** reserved item slots exist but an enemy owns no tracked item
+- **THEN** every item slot in that row is blank
+- **AND** the blank cells show no icon or time
+
+#### Scenario: Shared slot across rows
+
+- **WHEN** two enemies own different tracked items
+- **THEN** each row shows its own item in the same single slot
+- **AND** no slot is reserved for the other item in addition
+
+#### Scenario: Two items on one enemy
+
+- **WHEN** one enemy holds two tracked items
+- **THEN** two item slots are reserved for the match
+- **AND** every other row leaves the unused slot blank
 
 #### Scenario: Sale
 
-- **WHEN** the last enemy sells a reserved item
-- **THEN** the blank reserved column remains for the rest of the match
+- **WHEN** the last enemy sells a tracked item
+- **THEN** that item's timer is discarded and its slot becomes blank
+- **AND** the reserved slot capacity remains for the rest of the match
 - **AND** the overlay's width and screen position are unchanged
 
 #### Scenario: Match ends
 
 - **WHEN** the match ends
-- **THEN** every reserved item column is discarded
+- **THEN** every reserved item slot is discarded
 
 ### Requirement: Item cell clicks do not disturb the game
 
-Item cells SHALL consume their own clicks, SHALL NOT take activation or keyboard focus from the game, and SHALL NOT be clickable when the row does not own the item.
+Item cells SHALL consume their own clicks, SHALL NOT take activation or keyboard focus from the game, and SHALL NOT be clickable when the slot is empty.
 
 #### Scenario: Clicking an item cell
 
@@ -595,7 +619,12 @@ Item cells SHALL consume their own clicks, SHALL NOT take activation or keyboard
 - **THEN** the overlay consumes the click and the game receives no click event
 - **AND** the game remains the foreground window
 
-#### Scenario: Clicking a blank reserved cell
+#### Scenario: Different items in the same slot
 
-- **WHEN** the user clicks a reserved column where the row does not own the item
+- **WHEN** different rows show different items in the same slot
+- **THEN** clicking one row's cell starts only that row's item cooldown
+
+#### Scenario: Clicking an empty slot
+
+- **WHEN** the user clicks an empty item slot
 - **THEN** the click passes through to the game

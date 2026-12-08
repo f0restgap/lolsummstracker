@@ -264,7 +264,7 @@ public sealed class OverlayPresenterTests
     }
 
     [Fact]
-    public void RowsCarryOneItemCellPerReservedItemInCatalogOrder()
+    public void DifferentEnemiesWithDifferentItemsShareOneSlot()
     {
         var darius = Enemy("Darius", "TOP", spellTwo: SummonerSpells.Teleport,
             items: new[] { TrackedItemTable.GuardianAngel });
@@ -275,18 +275,53 @@ public sealed class OverlayPresenterTests
 
         var view = OverlayPresenter.Build(enemies, engine, 100, MatchStatus.InMatch);
 
+        Assert.Equal(1, view.ItemSlotCount);
+        var dariusItem = Assert.Single(view.Rows.Single(row => row.PlayerKey == darius.Key).Items);
+        Assert.Equal(TrackedItemTable.GuardianAngel, dariusItem.ItemId);
+        Assert.Equal(ItemCellState.Idle, dariusItem.State);
+        var viktorItem = Assert.Single(view.Rows.Single(row => row.PlayerKey == viktor.Key).Items);
+        Assert.Equal(TrackedItemTable.ZhonyasHourglass, viktorItem.ItemId);
+        Assert.Equal(ItemCellState.Idle, viktorItem.State);
+    }
+
+    [Fact]
+    public void EnemyHoldingBothItemsGetsTwoSlotsInCatalogOrder()
+    {
+        var both = Enemy("Darius", "TOP", spellTwo: SummonerSpells.Teleport,
+            items: new[] { TrackedItemTable.GuardianAngel, TrackedItemTable.ZhonyasHourglass });
+        var none = Enemy("Viktor", "MIDDLE");
+        var enemies = new[] { both, none };
+        var engine = new CooldownEngine();
+        engine.Reconcile(new MatchSnapshot("CLASSIC", 11, 100, enemies), enemies);
+
+        var view = OverlayPresenter.Build(enemies, engine, 100, MatchStatus.InMatch);
+
+        Assert.Equal(2, view.ItemSlotCount);
         Assert.Equal(
-            new[] { TrackedItemTable.ZhonyasHourglass, TrackedItemTable.GuardianAngel },
-            view.TrackedItemIds);
-        var dariusRow = view.Rows.Single(row => row.PlayerKey == darius.Key);
-        var viktorRow = view.Rows.Single(row => row.PlayerKey == viktor.Key);
-        Assert.Equal(
-            new[] { TrackedItemTable.ZhonyasHourglass, TrackedItemTable.GuardianAngel },
-            dariusRow.Items.Select(item => item.ItemId));
-        Assert.Equal(ItemCellState.Hidden, dariusRow.Items[0].State);
-        Assert.Equal(ItemCellState.Idle, dariusRow.Items[1].State);
-        Assert.Equal(ItemCellState.Idle, viktorRow.Items[0].State);
-        Assert.Equal(ItemCellState.Hidden, viktorRow.Items[1].State);
+            new int?[] { TrackedItemTable.ZhonyasHourglass, TrackedItemTable.GuardianAngel },
+            view.Rows.Single(row => row.PlayerKey == both.Key).Items.Select(item => item.ItemId));
+        Assert.All(
+            view.Rows.Single(row => row.PlayerKey == none.Key).Items,
+            item => Assert.Equal(ItemCellState.Hidden, item.State));
+    }
+
+    [Fact]
+    public void OwnedItemPacksIntoTheLeftmostSlotWhenAnotherSlotIsReserved()
+    {
+        var both = Enemy("Darius", "TOP", spellTwo: SummonerSpells.Teleport,
+            items: new[] { TrackedItemTable.GuardianAngel, TrackedItemTable.ZhonyasHourglass });
+        var onlyGuardianAngel = Enemy("Viktor", "MIDDLE",
+            items: new[] { TrackedItemTable.GuardianAngel });
+        var enemies = new[] { both, onlyGuardianAngel };
+        var engine = new CooldownEngine();
+        engine.Reconcile(new MatchSnapshot("CLASSIC", 11, 100, enemies), enemies);
+
+        var view = OverlayPresenter.Build(enemies, engine, 100, MatchStatus.InMatch);
+
+        var row = view.Rows.Single(item => item.PlayerKey == onlyGuardianAngel.Key);
+        Assert.Equal(TrackedItemTable.GuardianAngel, row.Items[0].ItemId);
+        Assert.Null(row.Items[1].ItemId);
+        Assert.Equal(ItemCellState.Hidden, row.Items[1].State);
     }
 
     [Fact]
@@ -321,7 +356,7 @@ public sealed class OverlayPresenterTests
     }
 
     [Fact]
-    public void ReservedItemColumnSurvivesTheItemBeingSold()
+    public void ReservedSlotSurvivesTheItemBeingSold()
     {
         var withItem = Enemy("Viktor", "MIDDLE", items: new[] { TrackedItemTable.ZhonyasHourglass });
         var withoutItem = Enemy("Viktor", "MIDDLE");
@@ -332,8 +367,9 @@ public sealed class OverlayPresenterTests
         Assert.Equal(ItemCellState.Idle, Assert.Single(Assert.Single(before.Rows).Items).State);
 
         var after = OverlayPresenter.Build(new[] { withoutItem }, engine, 110, MatchStatus.InMatch);
+        Assert.Equal(1, after.ItemSlotCount);
         var item = Assert.Single(Assert.Single(after.Rows).Items);
-        Assert.Equal(TrackedItemTable.ZhonyasHourglass, item.ItemId);
+        Assert.Null(item.ItemId);
         Assert.Equal(ItemCellState.Hidden, item.State);
     }
 
@@ -347,9 +383,7 @@ public sealed class OverlayPresenterTests
 
         var view = OverlayPresenter.Build(enemies, engine, 100, MatchStatus.InMatch);
 
-        Assert.Equal(
-            new[] { TrackedItemTable.ZhonyasHourglass, TrackedItemTable.GuardianAngel },
-            view.TrackedItemIds);
+        Assert.Equal(1, view.ItemSlotCount);
         Assert.Contains(
             view.Rows,
             row => row.Items.Any(item =>

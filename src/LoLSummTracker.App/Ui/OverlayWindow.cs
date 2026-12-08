@@ -52,7 +52,7 @@ public sealed class OverlayWindow : Window
     private readonly DispatcherTimer _timer;
     private readonly StackPanel _rows = new();
     private readonly Dictionary<(string PlayerKey, SpellSlot Slot), CellVisuals> _cells = new();
-    private readonly Dictionary<(string PlayerKey, int ItemId), CellVisuals> _itemCells = new();
+    private readonly Dictionary<(string PlayerKey, int Slot), CellVisuals> _itemCells = new();
     private readonly Dictionary<string, Border> _runeControls = new(StringComparer.Ordinal);
     private readonly Dictionary<string, Image> _portraits = new(StringComparer.Ordinal);
     private readonly Dictionary<string, RoleQuestBadgeVisuals> _roleQuestBadges = new(StringComparer.Ordinal);
@@ -383,9 +383,10 @@ public sealed class OverlayWindow : Window
             ApplyLevelBadge(row.PlayerKey, row.LevelBadge);
             ApplyRune(row.PlayerKey, row.RuneHasteMarked, view.RuneCheckActive);
 
-            foreach (var item in row.Items)
+            var items = row.Items;
+            for (var slot = 0; slot < items.Count; slot++)
             {
-                ApplyItemCell((row.PlayerKey, item.ItemId), item);
+                ApplyItemCell((row.PlayerKey, slot), items[slot]);
             }
         }
     }
@@ -507,7 +508,7 @@ public sealed class OverlayWindow : Window
         visuals.UnsupportedText.Opacity = opacity;
     }
 
-    private void ApplyItemCell((string PlayerKey, int ItemId) key, ItemCellView itemView)
+    private void ApplyItemCell((string PlayerKey, int Slot) key, ItemCellView itemView)
     {
         if (!_itemCells.TryGetValue(key, out var visuals))
         {
@@ -516,8 +517,8 @@ public sealed class OverlayWindow : Window
 
         if (itemView.State == ItemCellState.Hidden)
         {
-            // Hidden still occupies layout space, so the reserved column never shifts the rune
-            // control, but the blank cell is not hit-testable.
+            // An empty slot still occupies layout space so the rune control never shifts, but the
+            // blank cell is not hit-testable.
             visuals.Cell.Visibility = Visibility.Hidden;
             visuals.Cell.Tag = null;
             visuals.Cell.Cursor = Cursors.Arrow;
@@ -526,6 +527,7 @@ public sealed class OverlayWindow : Window
             visuals.Icon.Source = null;
             visuals.IconPlaceholder.Visibility = Visibility.Collapsed;
             visuals.UnsupportedText.Visibility = Visibility.Collapsed;
+            visuals.ItemIconId = null;
             visuals.IconPainted = false;
             return;
         }
@@ -533,6 +535,12 @@ public sealed class OverlayWindow : Window
         visuals.Cell.Visibility = Visibility.Visible;
         visuals.Cell.Tag = InteractiveTag;
         visuals.Cell.Cursor = Cursors.Hand;
+
+        if (visuals.ItemIconId != itemView.ItemId)
+        {
+            visuals.ItemIconId = itemView.ItemId;
+            visuals.IconPainted = false;
+        }
 
         if (!visuals.IconPainted)
         {
@@ -604,7 +612,7 @@ public sealed class OverlayWindow : Window
     private bool RowsMatch(IReadOnlyList<string> keys) => _renderedKeys.SequenceEqual(keys, StringComparer.Ordinal);
 
     private static string RowSignature(EnemyRowView row) =>
-        $"{row.PlayerKey}|{(row.Quest is null ? "two" : "three")}|{string.Join(",", row.Items.Select(item => item.ItemId))}";
+        $"{row.PlayerKey}|{(row.Quest is null ? "two" : "three")}|{string.Join(",", row.Items.Select(item => item.ItemId ?? 0))}";
 
     private void RebuildRows(IReadOnlyList<EnemyRowView> rows)
     {
@@ -636,11 +644,11 @@ public sealed class OverlayWindow : Window
                 row.Children.Add(BuildCell(rowView.PlayerKey, SpellSlot.Three, compact: true));
             }
 
-            // Item columns sit between the spell cells and the rune control, so the item column does
+            // Item slots sit between the spell cells and the rune control, so an item column does
             // not shift when the rune-check control disappears after Done.
-            foreach (var item in rowView.Items)
+            for (var slot = 0; slot < rowView.Items.Count; slot++)
             {
-                row.Children.Add(BuildItemCell(rowView.PlayerKey, item.ItemId));
+                row.Children.Add(BuildItemCell(rowView.PlayerKey, slot, rowView.Items[slot].ItemId));
             }
 
             row.Children.Add(BuildRuneControl(rowView.PlayerKey));
@@ -814,14 +822,14 @@ public sealed class OverlayWindow : Window
         return visuals.Cell;
     }
 
-    private Border BuildItemCell(string playerKey, int itemId)
+    private Border BuildItemCell(string playerKey, int slot, int? itemId)
     {
         var visuals = CreateCellVisuals(compact: false);
         visuals.ItemIconId = itemId;
         visuals.Cell.MouseLeftButtonUp += OnItemCellClick;
-        visuals.Cell.Tag = null;
-        visuals.Cell.Visibility = Visibility.Hidden;
-        _itemCells[(playerKey, itemId)] = visuals;
+        visuals.Cell.Tag = itemId is null ? null : InteractiveTag;
+        visuals.Cell.Visibility = itemId is null ? Visibility.Hidden : Visibility.Visible;
+        _itemCells[(playerKey, slot)] = visuals;
         return visuals.Cell;
     }
 
@@ -1125,17 +1133,17 @@ public sealed class OverlayWindow : Window
             return;
         }
 
-        (string PlayerKey, int ItemId)? found = null;
+        (string PlayerKey, CellVisuals Visuals)? found = null;
         foreach (var pair in _itemCells)
         {
             if (ReferenceEquals(pair.Value.Cell, cell))
             {
-                found = pair.Key;
+                found = (pair.Key.PlayerKey, pair.Value);
                 break;
             }
         }
 
-        if (found is null)
+        if (found is null || found.Value.Visuals.ItemIconId is not int itemId)
         {
             return;
         }
@@ -1146,12 +1154,12 @@ public sealed class OverlayWindow : Window
             return;
         }
 
-        _controller.ClickItem(enemy, found.Value.ItemId);
+        _controller.ClickItem(enemy, itemId);
         Render();
     }
 
     /// <summary>
-    /// When a new tracked-item column widens the overlay, a window anchored near the right edge can
+    /// When a new tracked-item slot widens the overlay, a window anchored near the right edge can
     /// grow off screen. Clamp only when the width actually changed, so moving the overlay and the
     /// rune-check resize keep their existing positions. A window the user placed on another monitor
     /// is left alone; <see cref="SystemParameters.WorkArea"/> describes the primary monitor only.
