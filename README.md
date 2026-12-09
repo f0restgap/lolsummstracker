@@ -7,6 +7,9 @@ while their summoner spells and defensive items are down to make better plays.
 
 This overlay does not read any of game memory and is completely legal it terms of Riot rules because all of information used (enemy champions, their items and spells) is available in the game UI. Instead of using the overlay, player could press Tab, click on enemy summoner spell, then hover to know its current cooldown and add it to the time when the spell was used, then write up time in the chat. This is exactly what many skilled players have been doing for years. So the overlay simplifies arithmetic operations and provide convenient UI for manual activation of used enemy resource to track.
 
+[Get latest published build](https://github.com/f0restgap/lolsummstracker/releases)
+It's a standalone Windows executable - no installation needed. If you encounter any issues when running it - please [create an issue](https://github.com/f0restgap/lolsummstracker/issues) or just [report in chat](https://github.com/f0restgap/lolsummstracker/discussions).
+
 ## Limitations
 
 Unfortunately, role quests are not tracked automatically at the moment. Overlay provides badges on enemy Top and Bot portraits to mark their role quest as completed manually. Other roles do not matter as their quests don't affect spell neither item cooldowns.
