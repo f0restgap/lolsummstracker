@@ -26,6 +26,7 @@ public sealed class SettingsStoreTests : IDisposable
         Assert.Equal(AppSettings.DefaultCancelDebounceMs, settings.CancelDebounceMs);
         Assert.False(settings.HasOverlayPosition);
         Assert.False(settings.ShowUpTimes);
+        Assert.True(settings.StartWithWindows);
     }
 
     [Fact]
@@ -38,6 +39,7 @@ public sealed class SettingsStoreTests : IDisposable
             OverlayY = 44,
             CancelDebounceMs = 1500,
             ShowUpTimes = true,
+            StartWithWindows = false,
         };
 
         store.Save(original);
@@ -47,6 +49,7 @@ public sealed class SettingsStoreTests : IDisposable
         Assert.Equal(44, loaded.OverlayY);
         Assert.Equal(1500, loaded.CancelDebounceMs);
         Assert.True(loaded.ShowUpTimes);
+        Assert.False(loaded.StartWithWindows);
     }
 
     [Fact]
@@ -58,6 +61,7 @@ public sealed class SettingsStoreTests : IDisposable
 
         Assert.Equal(2500, settings.CancelDebounceMs);
         Assert.False(settings.ShowUpTimes);
+        Assert.True(settings.StartWithWindows);
     }
 
     [Fact]

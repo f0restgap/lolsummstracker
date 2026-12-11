@@ -50,6 +50,10 @@ internal static class HelpContent
         new("Settings and match data",
             "Tray icon → Settings… sets the cancel debounce: how long a running cell ignores clicks before a " +
             "second click cancels it.\n\n" +
+            "The same window has \"Start Gankable with Windows\", on by default. Gankable lives in the tray and " +
+            "waits until a supported match appears, so Windows can launch it at sign-in without a main window. " +
+            "The option writes a per-user startup entry and needs no administrator rights or installer. Clear " +
+            "it to remove the entry.\n\n" +
             "Tray icon → Match data… shows what the game reported, including why a mode is unsupported. It is " +
             "the first place to look when the overlay does not behave as expected. Items, spell slots, and " +
             "levels are re-read about once a second, so purchases and level-ups appear without a restart."),

@@ -170,6 +170,14 @@ public sealed class AppController : IDisposable
         RaiseStateChanged();
     }
 
+    public void UpdateStartWithWindows(bool enabled)
+    {
+        Settings.StartWithWindows = enabled;
+        Settings = Settings.Normalize();
+        _store.Save(Settings);
+        RaiseStateChanged();
+    }
+
     public void SaveOverlayPosition(int x, int y)
     {
         Settings.OverlayX = x;
