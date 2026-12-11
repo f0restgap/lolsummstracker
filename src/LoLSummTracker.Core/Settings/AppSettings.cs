@@ -14,6 +14,12 @@ public sealed class AppSettings
 
     public bool ShowUpTimes { get; set; }
 
+    /// <summary>
+    /// Registers the executable in the current user's Windows startup list. On by default so a fresh
+    /// install receives the overlay without remembering to launch it; the Settings checkbox turns it off.
+    /// </summary>
+    public bool StartWithWindows { get; set; } = true;
+
     public bool HasOverlayPosition => OverlayX != int.MinValue && OverlayY != int.MinValue;
 
     public AppSettings Normalize()
@@ -24,6 +30,7 @@ public sealed class AppSettings
             OverlayY = OverlayY,
             CancelDebounceMs = Math.Clamp(CancelDebounceMs, MinCancelDebounceMs, MaxCancelDebounceMs),
             ShowUpTimes = ShowUpTimes,
+            StartWithWindows = StartWithWindows,
         };
     }
 }

@@ -1,7 +1,9 @@
 using System.Drawing;
 using System.IO;
+using System.Threading;
 using System.Windows.Forms;
 using LoLSummTracker.App.Interop;
+using LoLSummTracker.App.Startup;
 using LoLSummTracker.App.Ui;
 using LoLSummTracker.Core.LiveClient;
 using LoLSummTracker.Core.Settings;
@@ -18,6 +20,7 @@ public partial class App : Application
     private ChampionImageService? _images;
     private NotifyIcon? _tray;
     private Icon? _trayIcon;
+    private Mutex? _singleInstance;
     private bool _overlayVisible;
     private bool _borderlessHintShown;
 
@@ -38,6 +41,25 @@ public partial class App : Application
     {
         base.OnStartup(e);
         ShutdownMode = ShutdownMode.OnExplicitShutdown;
+
+        // Autostart plus a manual launch makes a second instance easy to hit, and two instances mean two
+        // tray icons and two pollers. Whoever owns the named mutex is the only one that keeps running.
+        try
+        {
+            _singleInstance = new Mutex(initiallyOwned: true, @"Local\Gankable.SingleInstance", out var isFirstInstance);
+            if (!isFirstInstance)
+            {
+                _singleInstance.Dispose();
+                _singleInstance = null;
+                Shutdown();
+                return;
+            }
+        }
+        catch (Exception ex) when (ex is UnauthorizedAccessException or IOException or WaitHandleCannotBeOpenedException)
+        {
+            // A guard we cannot create is not a reason to deny the overlay; start without it.
+            DiagnosticsLog.Write($"single-instance guard failed: {ex.Message}");
+        }
 
         // A background overlay is useless if a single UI-thread fault kills it mid-match. Faults are
         // logged and absorbed; the polling loop already survives its own subscribers.
@@ -64,6 +86,14 @@ public partial class App : Application
         var store = SettingsStore.ForCurrentUser();
         var controller = new AppController(store, CreateDataSource());
         _controller = controller;
+
+        // Reconcile every normal launch: this repairs the Run value after the executable moves and keeps
+        // the registry from drifting away from the setting, including the default-on first run of an
+        // upgrade. Mock runs are a development tool and must not register a build output for sign-in.
+        if (!UseMockData)
+        {
+            AutostartRegistration.Reconcile(controller.Settings.StartWithWindows);
+        }
 
         DiagnosticsLog.Write($"start: source={(UseMockData ? "mock" : "live")}, log={DiagnosticsLog.FilePath}");
 
@@ -95,6 +125,9 @@ public partial class App : Application
 
         _trayIcon?.Dispose();
         _trayIcon = null;
+
+        _singleInstance?.Dispose();
+        _singleInstance = null;
 
         base.OnExit(e);
     }
@@ -216,6 +249,11 @@ public partial class App : Application
         }
 
         _controller.UpdateCancelDebounce(dialog.AcceptedDebounce);
+        _controller.UpdateStartWithWindows(dialog.AcceptedStartWithWindows);
+        if (!UseMockData)
+        {
+            AutostartRegistration.Reconcile(dialog.AcceptedStartWithWindows);
+        }
     }
 
     private void ShowMatchData()

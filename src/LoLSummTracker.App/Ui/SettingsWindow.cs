@@ -6,11 +6,13 @@ using TextBox = System.Windows.Controls.TextBox;
 namespace LoLSummTracker.App.Ui;
 
 /// <summary>
-/// Minimal settings surface: the cancel debounce used when a running cooldown is clicked again.
+/// Minimal settings surface: the cancel debounce used when a running cooldown is clicked again, plus
+/// whether Windows should launch the app at sign-in.
 /// </summary>
 public sealed class SettingsWindow : Window
 {
     private readonly TextBox _debounce;
+    private readonly CheckBox _startWithWindows;
 
     public SettingsWindow(AppSettings settings)
     {
@@ -24,6 +26,13 @@ public sealed class SettingsWindow : Window
         {
             Text = settings.CancelDebounceMs.ToString(),
             Margin = new Thickness(0, 2, 0, 10),
+        };
+
+        _startWithWindows = new CheckBox
+        {
+            Content = "Start Gankable with Windows",
+            IsChecked = settings.StartWithWindows,
+            Margin = new Thickness(0, 0, 0, 12),
         };
 
         var save = new Button
@@ -40,12 +49,15 @@ public sealed class SettingsWindow : Window
             Text = $"Cancel debounce, ms ({AppSettings.MinCancelDebounceMs}-{AppSettings.MaxCancelDebounceMs})",
         });
         panel.Children.Add(_debounce);
+        panel.Children.Add(_startWithWindows);
         panel.Children.Add(save);
 
         Content = panel;
     }
 
     public int AcceptedDebounce { get; private set; }
+
+    public bool AcceptedStartWithWindows { get; private set; }
 
     private void TryAccept()
     {
@@ -60,6 +72,7 @@ public sealed class SettingsWindow : Window
         }
 
         AcceptedDebounce = debounce;
+        AcceptedStartWithWindows = _startWithWindows.IsChecked == true;
         DialogResult = true;
     }
 }

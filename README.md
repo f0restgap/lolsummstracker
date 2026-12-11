@@ -111,10 +111,18 @@ enemies holding Zhonya's Hourglass and Guardian Angel.
 | Reopen the rune check | Tray icon → **Rune check…**; the overlay widens back |
 | Mark a role quest | Click the small badge on the enemy portrait (Top with Teleport, or Bot) |
 | Change Teleport's level | Click the level badge on an enemy's portrait to raise the level used for Teleport; right-click lowers it, and the mouse wheel moves faster |
-| Change settings | Tray icon → **Settings…** (debounce) |
+| Change settings | Tray icon → **Settings…** (debounce, start with Windows) |
 | Inspect what the game reported | Tray icon → **Match data…** |
 | Read the user guide | Tray icon → **Help…** |
 | Move the overlay | Drag the `≡` grip; the position persists |
+
+Gankable starts with Windows by default. It adds a per-user `Gankable` value under
+`HKCU\Software\Microsoft\Windows\CurrentVersion\Run` that points at the running executable; because the
+app lives in the tray, the launched instance idles until a supported match starts. Clear **Start Gankable
+with Windows** in **Settings…** to remove the entry. The value is reconciled on every launch, so moving
+the executable repairs the stored path, and a locked-down registry never blocks startup. Only one
+instance runs per Windows session: launching a second copy exits immediately, so autostart plus a
+manual double-click does not produce two tray icons or two pollers.
 
 > **There is no copy-to-chat, by design.** An earlier build composed a line of absolute up-times for
 > teammates (`f mid 1634 . i bot 1520`). It was removed after measuring that the game cannot receive
