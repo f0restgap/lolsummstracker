@@ -34,9 +34,15 @@ public sealed class ChampionImageService : IDisposable
         _http.DefaultRequestHeaders.UserAgent.ParseAdd("Gankable/1.0 (personal use)");
     }
 
-    public async Task<BitmapSource?> GetAsync(string championName, CancellationToken cancellationToken = default)
+    public async Task<BitmapSource?> GetAsync(
+        string championName,
+        string? championImageKey = null,
+        CancellationToken cancellationToken = default)
     {
-        if (_memory.TryGetValue(championName, out var cached))
+        var memoryKey = string.IsNullOrWhiteSpace(championImageKey)
+            ? championName
+            : "champion:" + championImageKey;
+        if (_memory.TryGetValue(memoryKey, out var cached))
         {
             return cached;
         }
@@ -45,7 +51,7 @@ public sealed class ChampionImageService : IDisposable
         try
         {
             var catalog = await EnsureCatalogAsync(cancellationToken).ConfigureAwait(false);
-            var key = catalog.ResolveImageKey(championName);
+            var key = catalog.ResolveImageKey(championName, championImageKey);
             if (key is not null && catalog.Version.Length > 0)
             {
                 image = await LoadOrDownloadAsync(
@@ -61,7 +67,7 @@ public sealed class ChampionImageService : IDisposable
             image = null;
         }
 
-        _memory[championName] = image;
+        _memory[memoryKey] = image;
         return image;
     }
 

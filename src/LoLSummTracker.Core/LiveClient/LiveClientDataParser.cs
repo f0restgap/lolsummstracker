@@ -1,4 +1,5 @@
 using System.Text.Json;
+using LoLSummTracker.Core.Images;
 
 namespace LoLSummTracker.Core.LiveClient;
 
@@ -140,7 +141,11 @@ public static class LiveClientDataParser
             SpellOneId: spellOne,
             SpellTwoId: spellTwo,
             SummonerName: GetString(element, "summonerName"),
-            RiotId: GetString(element, "riotId"));
+            RiotId: GetString(element, "riotId"))
+        {
+            ChampionImageKey = ChampionCatalog.AssetKeyFromRawChampionName(
+                GetString(element, "rawChampionName")),
+        };
 
         var roleQuestItemId = ParseRoleQuestItemId(element);
         return roleQuestItemId is null ? player : player with { RoleQuestItemId = roleQuestItemId };

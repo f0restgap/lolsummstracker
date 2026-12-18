@@ -43,6 +43,12 @@ public sealed record PlayerState(
     public string? KeyOverride { get; init; }
 
     /// <summary>
+    /// Locale-independent Data Dragon asset key derived from <c>rawChampionName</c>, used to load the
+    /// portrait when <see cref="ChampionName"/> is localized.
+    /// </summary>
+    public string? ChampionImageKey { get; init; }
+
+    /// <summary>
     /// An item the game reports outside the normal inventory, when a role quest moves or grants one.
     /// </summary>
     public int? RoleQuestItemId { get; init; }

@@ -45,6 +45,36 @@ public sealed class ChampionCatalogTests
     }
 
     [Theory]
+    [InlineData("game_character_displayname_LeeSin", "LeeSin")]
+    [InlineData("game_character_displayname_Kaisa", "Kaisa")]
+    [InlineData(null, null)]
+    [InlineData("", null)]
+    [InlineData("LeeSin", null)]
+    [InlineData("game_character_displayname_", null)]
+    [InlineData("game_character_displayname_   ", null)]
+    public void ExtractsAssetKeyFromRawChampionName(string? raw, string? expected)
+    {
+        Assert.Equal(expected, ChampionCatalog.AssetKeyFromRawChampionName(raw));
+    }
+
+    [Fact]
+    public void ExplicitAssetKeyWinsOverLocalizedDisplayName()
+    {
+        var catalog = ChampionCatalog.FromJson(Sample);
+
+        Assert.Equal("LeeSin", catalog.ResolveImageKey("李青", "LeeSin"));
+    }
+
+    [Fact]
+    public void MissingAssetKeyFallsBackToLocalizedLookup()
+    {
+        var catalog = ChampionCatalog.FromJson(Sample);
+
+        Assert.Equal("LeeSin", catalog.ResolveImageKey("Lee Sin", null));
+        Assert.Equal("LeeSin", catalog.ResolveImageKey("Lee Sin", ""));
+    }
+
+    [Theory]
     [InlineData("")]
     [InlineData("   ")]
     [InlineData("{ not json")]

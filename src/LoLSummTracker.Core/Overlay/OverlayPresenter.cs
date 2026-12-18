@@ -48,6 +48,9 @@ public sealed record EnemyRowView(
     CellView Two,
     bool RuneHasteMarked)
 {
+    /// <summary>Locale-independent Data Dragon asset key when the game reports one.</summary>
+    public string? ChampionImageKey { get; init; }
+
     /// <summary>The Top quest's bonus Teleport, shown only when it qualifies.</summary>
     public CellView? Quest { get; init; }
 
@@ -165,6 +168,7 @@ public static class OverlayPresenter
             BuildCell(enemy, SpellSlot.Two, engine, gameTime, showUpTimes),
             engine.IsRuneHasteMarked(enemy.Key))
         {
+            ChampionImageKey = enemy.ChampionImageKey,
             Quest = quest,
             RoleQuestBadge = badge,
             LevelBadge = BuildLevelBadge(enemy, engine),
