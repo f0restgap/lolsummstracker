@@ -49,6 +49,18 @@ public sealed class OverlayPresenterTests
         Assert.Equal("CHAOS:Viktor", view.Rows[2].PlayerKey);
     }
 
+    [Fact]
+    public void RowCarriesChampionImageKeyForLocalizedNames()
+    {
+        var leeSin = Enemy("李青", "JUNGLE") with { ChampionImageKey = "LeeSin" };
+
+        var view = OverlayPresenter.Build(new[] { leeSin }, new CooldownEngine(), 100, MatchStatus.InMatch);
+
+        var row = Assert.Single(view.Rows);
+        Assert.Equal("李青", row.ChampionName);
+        Assert.Equal("LeeSin", row.ChampionImageKey);
+    }
+
     /// <summary>
     /// Regression: the overlay showed the initial cooldown forever because the polling loop died
     /// off-thread. Whatever the platform, remaining time must fall as the game clock advances.

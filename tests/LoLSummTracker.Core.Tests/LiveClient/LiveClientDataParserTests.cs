@@ -22,6 +22,7 @@ public sealed class LiveClientDataParserTests
 
         var player = Assert.Single(snapshot.Players);
         Assert.Equal("Annie", player.ChampionName);
+        Assert.Equal("Annie", player.ChampionImageKey);
         Assert.Equal("ORDER", player.Team);
         Assert.Equal("SummonerFlash", player.SpellOneId);
         Assert.Equal("SummonerDot", player.SpellTwoId);
@@ -70,6 +71,49 @@ public sealed class LiveClientDataParserTests
         Assert.Equal("SummonerDot", player.SpellTwoId);
     }
 
+    [Fact]
+    public void ChampionImageKeyComesFromRawChampionNameSoLocalizedNameIsIrrelevant()
+    {
+        const string json = """
+        {
+          "allPlayers": [{
+            "championName": "李青",
+            "rawChampionName": "game_character_displayname_LeeSin",
+            "team": "CHAOS"
+          }],
+          "gameData": { "gameMode": "CLASSIC", "mapNumber": 11, "gameTime": 12.5 }
+        }
+        """;
+
+        var snapshot = LiveClientDataParser.TryParse(json);
+
+        Assert.NotNull(snapshot);
+        var player = Assert.Single(snapshot!.Players);
+        Assert.Equal("李青", player.ChampionName);
+        Assert.Equal("LeeSin", player.ChampionImageKey);
+    }
+
+    [Fact]
+    public void MalformedRawChampionNameLeavesImageKeyMissing()
+    {
+        const string json = """
+        {
+          "allPlayers": [{
+            "championName": "Lee Sin",
+            "rawChampionName": "LeeSin",
+            "team": "CHAOS"
+          }],
+          "gameData": { "gameMode": "CLASSIC", "mapNumber": 11, "gameTime": 12.5 }
+        }
+        """;
+
+        var snapshot = LiveClientDataParser.TryParse(json);
+
+        Assert.NotNull(snapshot);
+        var player = Assert.Single(snapshot!.Players);
+        Assert.Null(player.ChampionImageKey);
+    }
+
     [Theory]
     [InlineData("")]
     [InlineData("   ")]
@@ -101,6 +145,7 @@ public sealed class LiveClientDataParserTests
         Assert.NotNull(snapshot);
         var player = Assert.Single(snapshot!.Players);
         Assert.Equal("Sett", player.ChampionName);
+        Assert.Null(player.ChampionImageKey);
         Assert.Null(player.SpellOneId);
         Assert.Null(player.SpellTwoId);
         Assert.Empty(player.ItemIds);

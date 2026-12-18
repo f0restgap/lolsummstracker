@@ -14,6 +14,8 @@ namespace LoLSummTracker.Core.Images;
 /// </remarks>
 public sealed class ChampionCatalog
 {
+    private const string RawChampionNamePrefix = "game_character_displayname_";
+
     private readonly Dictionary<string, string> _byName;
 
     private ChampionCatalog(string version, Dictionary<string, string> byName)
@@ -88,10 +90,33 @@ public sealed class ChampionCatalog
     }
 
     /// <summary>
-    /// Resolves the asset key for a champion the game named, falling back to a normalised name.
+    /// Extracts the locale-independent Data Dragon asset key from the live client's
+    /// <c>rawChampionName</c>, for example "game_character_displayname_LeeSin" -> "LeeSin".
+    /// Returns <c>null</c> when the value is absent or not in the expected form.
     /// </summary>
-    public string? ResolveImageKey(string championName)
+    public static string? AssetKeyFromRawChampionName(string? rawChampionName)
     {
+        if (string.IsNullOrEmpty(rawChampionName)
+            || !rawChampionName.StartsWith(RawChampionNamePrefix, StringComparison.Ordinal))
+        {
+            return null;
+        }
+
+        var key = rawChampionName[RawChampionNamePrefix.Length..];
+        return string.IsNullOrWhiteSpace(key) ? null : key;
+    }
+
+    /// <summary>
+    /// Resolves the asset key for a champion the game named, preferring an explicit locale-independent
+    /// key and falling back to the catalog lookup and then a normalised name.
+    /// </summary>
+    public string? ResolveImageKey(string championName, string? imageKey = null)
+    {
+        if (!string.IsNullOrWhiteSpace(imageKey))
+        {
+            return imageKey;
+        }
+
         if (string.IsNullOrWhiteSpace(championName))
         {
             return null;

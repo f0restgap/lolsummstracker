@@ -612,7 +612,7 @@ public sealed class OverlayWindow : Window
     private bool RowsMatch(IReadOnlyList<string> keys) => _renderedKeys.SequenceEqual(keys, StringComparer.Ordinal);
 
     private static string RowSignature(EnemyRowView row) =>
-        $"{row.PlayerKey}|{(row.Quest is null ? "two" : "three")}|{string.Join(",", row.Items.Select(item => item.ItemId ?? 0))}";
+        $"{row.PlayerKey}|{row.ChampionImageKey}|{(row.Quest is null ? "two" : "three")}|{string.Join(",", row.Items.Select(item => item.ItemId ?? 0))}";
 
     private void RebuildRows(IReadOnlyList<EnemyRowView> rows)
     {
@@ -636,7 +636,7 @@ public sealed class OverlayWindow : Window
             // Three compact cells occupy exactly the width of two standard cells, so a Top row with
             // the bonus Teleport does not leave an empty spell column in every other row.
             var compactCells = rowView.Quest is not null;
-            row.Children.Add(BuildPortrait(rowView.PlayerKey, rowView.ChampionName));
+            row.Children.Add(BuildPortrait(rowView.PlayerKey, rowView.ChampionName, rowView.ChampionImageKey));
             row.Children.Add(BuildCell(rowView.PlayerKey, SpellSlot.One, compactCells));
             row.Children.Add(BuildCell(rowView.PlayerKey, SpellSlot.Two, compactCells));
             if (rowView.Quest is not null)
@@ -659,7 +659,7 @@ public sealed class OverlayWindow : Window
     /// <summary>
     /// Champion portrait. Shows a placeholder until the image arrives so the row never changes size.
     /// </summary>
-    private FrameworkElement BuildPortrait(string playerKey, string championName)
+    private FrameworkElement BuildPortrait(string playerKey, string championName, string? championImageKey)
     {
         var image = new Image
         {
@@ -797,14 +797,18 @@ public sealed class OverlayWindow : Window
         };
 
         _portraits[playerKey] = image;
-        _ = LoadPortraitAsync(championName, image, placeholder);
+        _ = LoadPortraitAsync(championName, championImageKey, image, placeholder);
 
         return frame;
     }
 
-    private async Task LoadPortraitAsync(string championName, Image image, TextBlock placeholder)
+    private async Task LoadPortraitAsync(
+        string championName,
+        string? championImageKey,
+        Image image,
+        TextBlock placeholder)
     {
-        var source = await _images.GetAsync(championName).ConfigureAwait(true);
+        var source = await _images.GetAsync(championName, championImageKey).ConfigureAwait(true);
         if (source is null)
         {
             return;
