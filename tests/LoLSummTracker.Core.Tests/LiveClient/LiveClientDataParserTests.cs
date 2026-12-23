@@ -94,6 +94,28 @@ public sealed class LiveClientDataParserTests
     }
 
     [Fact]
+    public void JannaRawChampionNameResolvesToItsDataDragonAssetKey()
+    {
+        const string json = """
+        {
+          "allPlayers": [{
+            "championName": "Janna",
+            "rawChampionName": "game_character_displayname_Janna",
+            "team": "CHAOS"
+          }],
+          "gameData": { "gameMode": "CLASSIC", "mapNumber": 11, "gameTime": 12.5 }
+        }
+        """;
+
+        var snapshot = LiveClientDataParser.TryParse(json);
+
+        Assert.NotNull(snapshot);
+        var player = Assert.Single(snapshot!.Players);
+        Assert.Equal("Janna", player.ChampionName);
+        Assert.Equal("Janna", player.ChampionImageKey);
+    }
+
+    [Fact]
     public void MalformedRawChampionNameLeavesImageKeyMissing()
     {
         const string json = """
