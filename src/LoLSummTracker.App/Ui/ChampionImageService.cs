@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Globalization;
 using System.IO;
 using System.Net.Http;
@@ -18,9 +19,11 @@ public sealed class ChampionImageService : IDisposable
 
     private readonly HttpClient _http;
     private readonly string _cacheRoot;
-    private readonly Dictionary<string, BitmapSource?> _memory = new(StringComparer.OrdinalIgnoreCase);
+    private readonly ImageCache<BitmapSource> _cache;
+    private readonly ConcurrentDictionary<string, BitmapSource> _memory = new(StringComparer.OrdinalIgnoreCase);
     private readonly SemaphoreSlim _initGate = new(1, 1);
-    private ChampionCatalog? _catalog;
+    private volatile ChampionCatalog? _catalog;
+    private DateTime _catalogRetryAfterUtc = DateTime.MinValue;
 
     public ChampionImageService(string? cacheRoot = null, HttpMessageHandler? handler = null)
     {
@@ -32,6 +35,12 @@ public sealed class ChampionImageService : IDisposable
             : new HttpClient(handler, disposeHandler: true);
 
         _http.DefaultRequestHeaders.UserAgent.ParseAdd("Gankable/1.0 (personal use)");
+
+        _cache = new ImageCache<BitmapSource>(
+            _cacheRoot,
+            DownloadImageBytesAsync,
+            DecodeImage,
+            DiagnosticsLog.Write);
     }
 
     public async Task<BitmapSource?> GetAsync(
@@ -47,28 +56,32 @@ public sealed class ChampionImageService : IDisposable
             return cached;
         }
 
-        BitmapSource? image = null;
         try
         {
             var catalog = await EnsureCatalogAsync(cancellationToken).ConfigureAwait(false);
             var key = catalog.ResolveImageKey(championName, championImageKey);
-            if (key is not null && catalog.Version.Length > 0)
+            if (key is null || catalog.Version.Length == 0)
             {
-                image = await LoadOrDownloadAsync(
-                    "champions",
-                    catalog.Version,
-                    key,
-                    DataDragonUrls.ChampionSquare(catalog.Version, key),
-                    cancellationToken).ConfigureAwait(false);
+                return null;
             }
-        }
-        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or IOException or NotSupportedException)
-        {
-            image = null;
-        }
 
-        _memory[memoryKey] = image;
-        return image;
+            var image = await _cache.GetAsync(
+                "champions",
+                catalog.Version,
+                key,
+                DataDragonUrls.ChampionSquare(catalog.Version, key),
+                cancellationToken).ConfigureAwait(false);
+            return Remember(memoryKey, image);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            DiagnosticsLog.Write($"champion portrait load failed: champion={championName}, key={championImageKey}: {ex}");
+            return null;
+        }
     }
 
     public async Task<BitmapSource?> GetSpellIconAsync(string spellKey, CancellationToken cancellationToken = default)
@@ -84,27 +97,31 @@ public sealed class ChampionImageService : IDisposable
             return cached;
         }
 
-        BitmapSource? image = null;
         try
         {
             var version = await ResolveVersionAsync(cancellationToken).ConfigureAwait(false);
-            if (version.Length > 0)
+            if (version.Length == 0)
             {
-                image = await LoadOrDownloadAsync(
-                    "spells",
-                    version,
-                    spellKey,
-                    DataDragonUrls.SpellIcon(version, spellKey),
-                    cancellationToken).ConfigureAwait(false);
+                return null;
             }
-        }
-        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or IOException or NotSupportedException)
-        {
-            image = null;
-        }
 
-        _memory[memoryKey] = image;
-        return image;
+            var image = await _cache.GetAsync(
+                "spells",
+                version,
+                spellKey,
+                DataDragonUrls.SpellIcon(version, spellKey),
+                cancellationToken).ConfigureAwait(false);
+            return Remember(memoryKey, image);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            DiagnosticsLog.Write($"spell icon load failed: spell={spellKey}: {ex}");
+            return null;
+        }
     }
 
     public async Task<BitmapSource?> GetItemIconAsync(int itemId, CancellationToken cancellationToken = default)
@@ -120,26 +137,41 @@ public sealed class ChampionImageService : IDisposable
             return cached;
         }
 
-        BitmapSource? image = null;
         try
         {
             var version = await ResolveVersionAsync(cancellationToken).ConfigureAwait(false);
-            if (version.Length > 0)
+            if (version.Length == 0)
             {
-                image = await LoadOrDownloadAsync(
-                    "items",
-                    version,
-                    itemId.ToString(CultureInfo.InvariantCulture),
-                    DataDragonUrls.ItemIcon(version, itemId),
-                    cancellationToken).ConfigureAwait(false);
+                return null;
             }
+
+            var cacheKey = itemId.ToString(CultureInfo.InvariantCulture);
+            var image = await _cache.GetAsync(
+                "items",
+                version,
+                cacheKey,
+                DataDragonUrls.ItemIcon(version, itemId),
+                cancellationToken).ConfigureAwait(false);
+            return Remember(memoryKey, image);
         }
-        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or IOException or NotSupportedException)
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
-            image = null;
+            throw;
+        }
+        catch (Exception ex)
+        {
+            DiagnosticsLog.Write($"item icon load failed: item={itemId}: {ex}");
+            return null;
+        }
+    }
+
+    private BitmapSource? Remember(string memoryKey, BitmapSource? image)
+    {
+        if (image is not null)
+        {
+            _memory.TryAdd(memoryKey, image);
         }
 
-        _memory[memoryKey] = image;
         return image;
     }
 
@@ -164,20 +196,41 @@ public sealed class ChampionImageService : IDisposable
                 return _catalog;
             }
 
+            if (DateTime.UtcNow < _catalogRetryAfterUtc)
+            {
+                return ChampionCatalog.Empty;
+            }
+
             var cachedPath = System.IO.Path.Combine(_cacheRoot, "champion.json");
             var json = await ReadFileAsync(cachedPath, TimeSpan.FromDays(7), cancellationToken).ConfigureAwait(false);
-
-            if (json is null)
+            var catalog = json is null ? null : ChampionCatalog.FromJson(json);
+            if (catalog is null || catalog.Count == 0 || catalog.Version.Length == 0)
             {
-                json = await TryDownloadAsync(DataDragonUrls.ChampionData(await ResolveVersionAsync(cancellationToken).ConfigureAwait(false)), cancellationToken).ConfigureAwait(false);
+                catalog = null;
+                var version = await ResolveVersionAsync(cancellationToken).ConfigureAwait(false);
+                json = await TryDownloadAsync(DataDragonUrls.ChampionData(version), cancellationToken).ConfigureAwait(false);
                 if (json is not null)
                 {
-                    WriteFile(cachedPath, json);
+                    var downloaded = ChampionCatalog.FromJson(json);
+                    if (downloaded.Count > 0 && downloaded.Version.Length > 0)
+                    {
+                        catalog = downloaded;
+                        WriteFile(cachedPath, json);
+                    }
                 }
             }
 
-            _catalog = json is null ? ChampionCatalog.Empty : ChampionCatalog.FromJson(json);
-            return _catalog;
+            if (catalog is null)
+            {
+                // Do not latch an empty catalog: a transient metadata failure should not disable
+                // portraits for the rest of the session, but wait briefly before trying again so a
+                // cold overlay with several rows does not fire a metadata request per portrait.
+                _catalogRetryAfterUtc = DateTime.UtcNow.AddSeconds(30);
+                return ChampionCatalog.Empty;
+            }
+
+            _catalog = catalog;
+            return catalog;
         }
         finally
         {
@@ -228,85 +281,55 @@ public sealed class ChampionImageService : IDisposable
         return null;
     }
 
-    private async Task<BitmapSource?> LoadOrDownloadAsync(
-        string cacheGroup,
-        string version,
-        string cacheKey,
-        string url,
-        CancellationToken cancellationToken)
-    {
-        var directory = System.IO.Path.Combine(_cacheRoot, cacheGroup, version);
-        var path = System.IO.Path.Combine(directory, $"{cacheKey}.png");
-
-        if (!File.Exists(path))
-        {
-            var bytes = await TryDownloadBytesAsync(url, cancellationToken).ConfigureAwait(false);
-            if (bytes is null)
-            {
-                return null;
-            }
-
-            try
-            {
-                Directory.CreateDirectory(directory);
-                File.WriteAllBytes(path, bytes);
-            }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-            {
-            }
-        }
-
-        return TryLoadImage(path);
-    }
-
-    private static BitmapSource? TryLoadImage(string path)
-    {
-        try
-        {
-            using var stream = File.OpenRead(path);
-            var image = new BitmapImage();
-            image.BeginInit();
-            image.CacheOption = BitmapCacheOption.OnLoad;
-            image.CreateOptions = BitmapCreateOptions.IgnoreColorProfile;
-            image.StreamSource = stream;
-            image.EndInit();
-            image.Freeze();
-            return image;
-        }
-        catch (Exception ex) when (ex is IOException or NotSupportedException or ArgumentException)
-        {
-            return null;
-        }
-    }
-
     private async Task<string?> TryDownloadAsync(string url, CancellationToken cancellationToken)
     {
         try
         {
             using var response = await _http.GetAsync(url, cancellationToken).ConfigureAwait(false);
-            return response.IsSuccessStatusCode
-                ? await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false)
-                : null;
+            if (!response.IsSuccessStatusCode)
+            {
+                DiagnosticsLog.Write($"metadata download failed: {url}: HTTP {(int)response.StatusCode}");
+                return null;
+            }
+
+            return await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
         {
+            DiagnosticsLog.Write($"metadata download failed: {url}: {ex.Message}");
             return null;
         }
     }
 
-    private async Task<byte[]?> TryDownloadBytesAsync(string url, CancellationToken cancellationToken)
+    private async Task<byte[]?> DownloadImageBytesAsync(string url, CancellationToken cancellationToken)
     {
-        try
+        using var response = await _http.GetAsync(url, cancellationToken).ConfigureAwait(false);
+        if (!response.IsSuccessStatusCode)
         {
-            using var response = await _http.GetAsync(url, cancellationToken).ConfigureAwait(false);
-            return response.IsSuccessStatusCode
-                ? await response.Content.ReadAsByteArrayAsync(cancellationToken).ConfigureAwait(false)
-                : null;
+            throw new HttpRequestException($"HTTP {(int)response.StatusCode} for {url}");
         }
-        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
+
+        return await response.Content.ReadAsByteArrayAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    private static BitmapSource? DecodeImage(byte[] bytes)
+    {
+        using var stream = new MemoryStream(bytes, writable: false);
+        var decodeFailed = false;
+        var image = new BitmapImage();
+        image.DecodeFailed += (_, _) => decodeFailed = true;
+        image.BeginInit();
+        image.CacheOption = BitmapCacheOption.OnLoad;
+        image.CreateOptions = BitmapCreateOptions.IgnoreColorProfile;
+        image.StreamSource = stream;
+        image.EndInit();
+        if (decodeFailed)
         {
             return null;
         }
+
+        image.Freeze();
+        return decodeFailed ? null : image;
     }
 
     private static async Task<string?> ReadFileAsync(string path, TimeSpan maxAge, CancellationToken cancellationToken)

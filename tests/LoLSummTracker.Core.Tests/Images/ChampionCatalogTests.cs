@@ -13,7 +13,8 @@ public sealed class ChampionCatalogTests
         "LeeSin": { "id": "LeeSin", "key": "64", "name": "Lee Sin" },
         "Kaisa": { "id": "Kaisa", "key": "145", "name": "Kai'Sa" },
         "Nunu": { "id": "Nunu", "key": "20", "name": "Nunu & Willump" },
-        "Wukong": { "id": "MonkeyKing", "key": "62", "name": "Wukong" }
+        "Wukong": { "id": "MonkeyKing", "key": "62", "name": "Wukong" },
+        "Janna": { "id": "Janna", "key": "40", "name": "Janna" }
       }
     }
     """;
@@ -33,6 +34,7 @@ public sealed class ChampionCatalogTests
     [InlineData("Nunu & Willump", "Nunu")]
     [InlineData("Wukong", "MonkeyKing")]
     [InlineData("Aatrox", "Aatrox")]
+    [InlineData("Janna", "Janna")]
     public void ResolvesDisplayNamesToAssetKeys(string displayName, string expected)
     {
         Assert.Equal(expected, ChampionCatalog.FromJson(Sample).ResolveImageKey(displayName));
@@ -47,6 +49,7 @@ public sealed class ChampionCatalogTests
     [Theory]
     [InlineData("game_character_displayname_LeeSin", "LeeSin")]
     [InlineData("game_character_displayname_Kaisa", "Kaisa")]
+    [InlineData("game_character_displayname_Janna", "Janna")]
     [InlineData(null, null)]
     [InlineData("", null)]
     [InlineData("LeeSin", null)]
